@@ -1,44 +1,48 @@
 <resources>
     <string name="app_name">DND Sync</string>
 
-    <!-- Preference Titles -->
-    <string name="permission_header">Other</string>
-    <string name="phone_sync_header">Phone preferences</string>
-    <string name="watch_sync_header">Watch preferences</string>
+    <!-- Hero Status Card -->
+    <string name="default_watch_name">Wear OS Watch</string>
+    <string name="status_syncing">Syncing…</string>
+    <string name="status_connected_with_time">Connected • %1$s</string>
+    <string name="status_offline_queued">Offline • Queued</string>
+    <string name="action_sync_now">Sync now</string>
+    <string name="mode_dnd_label">DND</string>
+    <string name="mode_bedtime_label">Bedtime</string>
+    <string name="state_active">Active</string>
+    <string name="state_off">Off</string>
 
-    <!-- Phone Preferences -->
-    <string name="sync_dnd_title">Sync DND state to watch</string>
-    <string name="sync_dnd_desc">If enabled, a DND change on the phone will lead to a DND change on the watch</string>
+    <!-- Permission Banner & Footer -->
+    <string name="permission_banner_title">Notification Access Required</string>
+    <string name="permission_banner_desc">Tap to grant access so DND and Bedtime changes can sync.</string>
+    <string name="footer_permission_active">Notification access active</string>
+    <string name="footer_permission_needed">Permission needed</string>
 
-    <string name="sync_bedtime_title">Sync Bedtime mode to watch</string>
-    <string name="sync_bedtime_desc">Enable Bedtime mode on the watch whenever it is enabled on the phone</string>
+    <!-- Section Headers -->
+    <string name="phone_to_watch_header">Phone → Watch</string>
+    <string name="watch_to_phone_header">Watch → Phone</string>
+    <string name="feedback_header">Feedback</string>
 
-    <string name="sync_dnd_as_bedtime_title">Enable Bedtime mode on DND sync</string>
-    <string name="sync_dnd_as_bedtime_desc">If enabled, DND changes on the phone will enable/disable Bedtime mode on the watch</string>
+    <!-- Phone -> Watch Preferences -->
+    <string name="sync_dnd_title">Sync DND to watch</string>
+    <string name="sync_dnd_desc">Mirrors phone Do Not Disturb changes to your watch</string>
 
-    <string name="enable_power_saving_title">Enable Power Save mode with Bedtime</string>
-    <string name="enable_power_saving_desc">Bedtime mode will also enable power save mode on the watch</string>
+    <string name="sync_bedtime_title">Sync Bedtime mode</string>
+    <string name="sync_bedtime_desc">Uses Digital Wellbeing or Modes notification when available</string>
 
-    <!-- Watch Preferences -->
-    <string name="watch_sync_dnd_title">Sync DND state to phone</string>
-    <string name="watch_sync_dnd_desc">If enabled, a DND change on the watch will lead to a DND change on the phone</string>
+    <string name="sync_dnd_as_bedtime_title">Trigger Bedtime on DND</string>
+    <string name="sync_dnd_as_bedtime_desc">Fallback for Android 15/16 Modes or phones without Digital Wellbeing</string>
 
-    <string name="watch_vibrate_title">Vibrate on sync</string>
-    <string name="watch_vibrate_desc">If enabled, 1 small vibration for DND sync, 2 small vibrations for DND and Bedtime sync</string>
+    <!-- Watch -> Phone Preferences -->
+    <string name="watch_sync_dnd_title">Sync watch DND to phone</string>
+    <string name="watch_sync_dnd_active_desc">2-way DND sync active</string>
+    <string name="watch_sync_dnd_idle_desc">Watch stays quiet to save battery</string>
 
-    <!-- Permission Preferences -->
-    <string name="dnd_permission_title">DND-Bedtime Permission</string>
-    <string name="dnd_permission_allowed">DND-Bedtime access granted</string>
-    <string name="dnd_permission_not_allowed">DND-Bedtime access denied</string>
+    <!-- Feedback Preferences -->
+    <string name="watch_vibrate_title">Vibrate watch on sync</string>
+    <string name="watch_vibrate_desc">Single subtle haptic click when watch state updates</string>
 
+    <!-- Permission Dialog -->
     <string name="notifications_permission_title">Notification Permission</string>
-    <string name="notifications_permission_allowed">Notification access granted</string>
-    <string name="notifications_permission_not_allowed">Notification access denied</string>
-    <string name="about_notification_permission_desc">This app reads and changes the current state of Digital Wellbeing\'s Bedtime Mode and DND state using notifications permission, allowing these settings to be synced to your watch.</string>
-    <string name="about_notification_permission_title">About Notification Read Permission</string>
-
-    <!-- Connectivity State -->
-    <string name="connectivity_state_title">Connectivity State</string>
-    <string name="connectivity_state_connected">Watch Connected</string>
-    <string name="connectivity_state_disconnected">Watch Disconnected</string>
+    <string name="about_notification_permission_desc">This app reads and updates Do Not Disturb and Bedtime status using Notification Access so those modes stay synced with your watch.</string>
 </resources>

@@ -4,132 +4,127 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.preference.PreferenceManager
-import com.google.android.gms.tasks.OnFailureListener
-import com.google.android.gms.tasks.OnSuccessListener
-import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.tasks.Tasks.await
-import com.google.android.gms.wearable.CapabilityClient
-import com.google.android.gms.wearable.CapabilityInfo
-import com.google.android.gms.wearable.Wearable
-import it.silleellie.dndsync.shared.PhoneSignal
-import org.apache.commons.lang3.SerializationUtils
-import java.util.concurrent.ExecutionException
 import it.silleellie.dndsync.shared.PreferenceKeys
-
+import it.silleellie.dndsync.shared.SyncMetaKeys
+import it.silleellie.dndsync.shared.sync.SyncEchoGuard
+import it.silleellie.dndsync.shared.sync.SyncValues
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class DNDNotificationService : NotificationListenerService() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
     private fun isWindDownNotification(sbn: StatusBarNotification): Boolean {
-        return sbn.packageName == "com.google.android.apps.wellbeing" &&
-                sbn.notification.channelId == "wind_down_notifications"
+        return sbn.packageName == WELLBEING_PACKAGE &&
+            sbn.notification.channelId == WIND_DOWN_CHANNEL
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (isWindDownNotification(sbn)) {
-            val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-            val syncBedTime = prefs.getBoolean(PreferenceKeys.BedtimeSync.key, PreferenceKeys.BedtimeSync.defaultValue)
+        if (!isWindDownNotification(sbn)) return
 
-            if (syncBedTime) {
-                // depending on the number of actions that can be done, bedtime mode
-                // could be in "pause mode" or "on mode":
-                // * If it is in "pause" mode, there is only one action ("Restart bedtime")
-                // * If it is in "on" mode, there are two actions possible ("Pause it" and "De-activate it")
-                val is_on = sbn.notification.actions.size == 2
-                val is_paused = sbn.notification.actions.size == 1
+        val actions = sbn.notification.actions
+        val actionCount = actions?.size ?: 0
+        val newBedtimeState = when (actionCount) {
+            // 2 actions ("Pause" and "Turn off") => Bedtime is active
+            2 -> SyncValues.BEDTIME_ON
+            // 1 action ("Resume bedtime") => Bedtime is paused
+            1 -> SyncValues.BEDTIME_OFF
+            else -> return
+        }
 
-                if (is_on) {
-                    // 5 means bedtime ON
-                    Log.d(TAG, "bedtime mode is on")
-                    val interruptionFilter = 5
-                    Thread(Runnable { sendDNDSync(PhoneSignal(interruptionFilter, prefs)) }).start()
-                } else if (is_paused) {
-                    // 6 means bedtime OFF
-                    Log.d(TAG, "bedtime mode is off")
-                    val interruptionFilter = 6
-                    Thread(Runnable { sendDNDSync(PhoneSignal(interruptionFilter, prefs)) }).start()
-                }
-            }
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        prefs.edit().putInt(SyncMetaKeys.LAST_PHONE_BEDTIME_STATE, newBedtimeState).apply()
+
+        val syncBedtime = prefs.getBoolean(
+            PreferenceKeys.BedtimeSync.key,
+            PreferenceKeys.BedtimeSync.defaultValue,
+        )
+        if (!syncBedtime) return
+
+        Log.d(TAG, "Bedtime mode changed via notification: $newBedtimeState")
+        serviceScope.launch {
+            PhoneSyncClient.publishPhoneState(
+                context = this@DNDNotificationService,
+                prefs = prefs,
+                bedtimeState = newBedtimeState,
+            )
         }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        // if notifications is removed, we want surely to disable bedtime mode
-        if (isWindDownNotification(sbn)) {
-            val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-            val syncBedTime = prefs.getBoolean(PreferenceKeys.BedtimeSync.key, PreferenceKeys.BedtimeSync.defaultValue)
+        if (!isWindDownNotification(sbn)) return
 
-            if (syncBedTime) {
-                // 6 means bedtime OFF
-                Log.d(TAG, "bedtime mode is off")
-                val interruptionFilter = 6
-                Thread(Runnable { sendDNDSync(PhoneSignal(interruptionFilter, prefs)) }).start()
-            }
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        prefs.edit().putInt(SyncMetaKeys.LAST_PHONE_BEDTIME_STATE, SyncValues.BEDTIME_OFF).apply()
+
+        val syncBedtime = prefs.getBoolean(
+            PreferenceKeys.BedtimeSync.key,
+            PreferenceKeys.BedtimeSync.defaultValue,
+        )
+        if (!syncBedtime) return
+
+        Log.d(TAG, "Bedtime notification removed -> bedtime OFF")
+        serviceScope.launch {
+            PhoneSyncClient.publishPhoneState(
+                context = this@DNDNotificationService,
+                prefs = prefs,
+                bedtimeState = SyncValues.BEDTIME_OFF,
+            )
         }
     }
 
     override fun onInterruptionFilterChanged(interruptionFilter: Int) {
-        Log.d(TAG, "interruption filter changed to " + interruptionFilter)
+        Log.d(TAG, "Interruption filter changed to $interruptionFilter")
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-        val syncDnd = prefs.getBoolean(PreferenceKeys.DndSync.key, PreferenceKeys.DndSync.defaultValue)
-        Log.d(TAG, "dnd sync is " + syncDnd)
+        prefs.edit().putInt(SyncMetaKeys.LAST_PHONE_DND_FILTER, interruptionFilter).apply()
 
-        if (syncDnd) {
-            Thread(Runnable { sendDNDSync(PhoneSignal(interruptionFilter, prefs)) }).start()
-        }
-    }
-
-    private fun sendDNDSync(phoneSignal: PhoneSignal?) {
-        // https://developer.android.com/training/wearables/data/messages
-
-        // search nodes for sync
-
-        val capabilityInfo: CapabilityInfo
-        try {
-            capabilityInfo = await<CapabilityInfo>(
-                Wearable.getCapabilityClient(this).getCapability(
-                    DND_SYNC_CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE
-                )
-            )
-        } catch (e: ExecutionException) {
-            e.printStackTrace()
-            Log.e(TAG, "execution error while searching nodes", e)
-            return
-        } catch (e: InterruptedException) {
-            e.printStackTrace()
-            Log.e(TAG, "interruption error while searching nodes", e)
+        if (SyncEchoGuard.instance.shouldSuppressDnd(interruptionFilter)) {
+            Log.d(TAG, "Suppressing DND echo for filter=$interruptionFilter")
             return
         }
 
-        // send request to all reachable nodes
-        // capabilityInfo has the reachable nodes with the dnd sync capability
-        val connectedNodes = capabilityInfo.nodes
-        if (connectedNodes.isEmpty()) {
-            // Unable to retrieve node with transcription capability
-            Log.d(TAG, "Unable to retrieve node with sync capability!")
+        val syncDnd = prefs.getBoolean(
+            PreferenceKeys.DndSync.key,
+            PreferenceKeys.DndSync.defaultValue,
+        )
+        if (!syncDnd) return
+
+        val dndAsBedtime = prefs.getBoolean(
+            PreferenceKeys.DndAsBedtime.key,
+            PreferenceKeys.DndAsBedtime.defaultValue,
+        )
+        val derivedBedtime = if (dndAsBedtime && SyncValues.isValidDndFilter(interruptionFilter)) {
+            if (SyncValues.isDndActive(interruptionFilter)) SyncValues.BEDTIME_ON else SyncValues.BEDTIME_OFF
         } else {
-            val data = SerializationUtils.serialize(phoneSignal)
-            val messageClient = Wearable.getMessageClient(this)
-            for (node in connectedNodes) {
-                try {
-                    val result = await(messageClient.sendMessage(node.id, DND_SYNC_MESSAGE_PATH, data))
-                    Log.d(
-                        TAG,
-                        "send successful! Receiver node id: ${node.id} (data: ${result.toString()})"
-                    )
-                } catch (e: ExecutionException) {
-                    e.printStackTrace()
-                    Log.e(TAG, "execution error while sending message", e)
-                    return
-                } catch (e: InterruptedException) {
-                    e.printStackTrace()
-                }
-            }
+            null
+        }
+
+        if (derivedBedtime != null) {
+            prefs.edit().putInt(SyncMetaKeys.LAST_PHONE_BEDTIME_STATE, derivedBedtime).apply()
+        }
+
+        serviceScope.launch {
+            PhoneSyncClient.publishPhoneState(
+                context = this@DNDNotificationService,
+                prefs = prefs,
+                dndFilter = interruptionFilter,
+                bedtimeState = derivedBedtime,
+            )
         }
     }
 
     companion object {
         private const val TAG = "DNDNotificationService"
-        private const val DND_SYNC_CAPABILITY_NAME = "dnd_sync"
-        private const val DND_SYNC_MESSAGE_PATH = "/wear-dnd-sync"
+        private const val WELLBEING_PACKAGE = "com.google.android.apps.wellbeing"
+        private const val WIND_DOWN_CHANNEL = "wind_down_notifications"
     }
 }

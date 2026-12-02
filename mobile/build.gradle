@@ -94,7 +94,6 @@ dependencies {
     implementation libs.play.services.wearable
     implementation 'androidx.constraintlayout:constraintlayout:2.1.0'
     implementation 'androidx.preference:preference:1.1.1'
-    implementation 'org.apache.commons:commons-lang3:3.5'
     implementation project(path: ':common')
     implementation 'androidx.core:core-ktx:1.15.0'
 
