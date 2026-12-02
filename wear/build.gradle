@@ -4,6 +4,16 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+def versionProps = new Properties()
+def versionText = providers.fileContents(rootProject.layout.projectDirectory.file('version.properties')).asText.get()
+versionProps.load(new StringReader(versionText))
+def appVersionName = versionProps.getProperty('VERSION_NAME').trim()
+def appVersionCode = versionProps.getProperty('VERSION_CODE').trim().toInteger()
+
+base {
+    archivesName = "dndsync-wear-v${appVersionName}"
+}
+
 android {
     signingConfigs {
         debugging {
@@ -19,9 +29,11 @@ android {
     defaultConfig {
         applicationId "it.silleellie.dndsync"
         minSdk 30
-        targetSdk 31
-        versionCode 5
-        versionName "3.2"
+        // Intentionally kept < 35 so NotificationManager.setInterruptionFilter() retains
+        // global DND toggle capability on sideloaded Wear OS builds.
+        targetSdk 33
+        versionCode appVersionCode
+        versionName appVersionName
     }
 
     buildTypes {
@@ -34,9 +46,6 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    buildFeatures {
-        viewBinding true
-    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_20
         targetCompatibility JavaVersion.VERSION_20
@@ -47,6 +56,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -66,9 +76,11 @@ dependencies {
     // Horologist
     implementation(libs.horologist.compose.layout)
 
+    implementation libs.androidx.wear.remote.interactions
+    implementation libs.kotlinx.coroutines.guava
     implementation libs.kotlinx.coroutines.play.services
     implementation(libs.androidx.core.splashscreen)
-    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+    implementation libs.play.services.wearable
     implementation 'androidx.percentlayout:percentlayout:1.0.0'
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
     implementation 'androidx.recyclerview:recyclerview:1.2.1'
