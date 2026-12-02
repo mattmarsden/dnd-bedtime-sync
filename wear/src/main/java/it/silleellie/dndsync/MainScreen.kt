@@ -1,293 +1,478 @@
 package it.silleellie.dndsync
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import androidx.compose.runtime.Composable
-import androidx.core.content.ContextCompat
-import android.Manifest
-import android.os.Looper
+import android.net.Uri
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.preference.PreferenceManager
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
-import com.google.android.gms.tasks.Tasks
+import androidx.wear.remote.interactions.RemoteActivityHelper
 import com.google.android.gms.wearable.CapabilityClient
-import com.google.android.gms.wearable.MessageClient
-import com.google.android.gms.wearable.Node
-import com.google.android.gms.wearable.PutDataMapRequest
-import com.google.android.gms.wearable.PutDataRequest
+import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.Wearable
 import com.google.android.horologist.annotations.ExperimentalHorologistApi
+import it.silleellie.dndsync.shared.SyncMetaKeys
+import it.silleellie.dndsync.shared.sync.SyncPaths
+import it.silleellie.dndsync.shared.sync.SyncStatusFormatter
+import it.silleellie.dndsync.shared.sync.SyncValues
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.withContext
+
+private val ConnectedContainer = Color(0xFF284777)
+private val ConnectedContent = Color(0xFFD7E3FF)
+private val OfflineContainer = Color(0xFF4C1D24)
+private val OfflineContent = Color(0xFFFFB4AB)
+private val GrantedTint = Color(0xFF8FD9A8)
+private val GrantedSecondary = Color(0xFFB8DEC4)
+private val DeniedTint = Color(0xFFFFB4AB)
+private val DeniedSecondary = Color(0xFFF5B8B0)
+private val StatusChipBackground = Color(0xFF1F2228)
 
 @OptIn(ExperimentalHorologistApi::class)
 @Composable
 fun MainScreen(context: Context) {
-    var dndPermissionGranted = checkDNDPermission(context)
-    var secureSettingsPermissionGranted = checkSecureSettingsPermission(context)
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val state by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
-    var isConnected by remember { mutableStateOf(false) }
+    val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val defaultPhoneName = stringResource(R.string.default_phone_name)
+    val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(state) {
+    var dndPermissionGranted by remember { mutableStateOf(checkDNDPermission(context)) }
+    var secureSettingsPermissionGranted by remember { mutableStateOf(checkSecureSettingsPermission(context)) }
+    var isConnected by remember { mutableStateOf(false) }
+    var pairedPhoneName by remember {
+        mutableStateOf(prefs.getString(SyncMetaKeys.PAIRED_NODE_NAME, null) ?: defaultPhoneName)
+    }
+    var lastSyncedAtMs by remember { mutableLongStateOf(prefs.getLong(SyncMetaKeys.LAST_SYNCED_AT_MS, 0L)) }
+    var liveDndActive by remember { mutableStateOf(readWatchDndActive(context)) }
+    var liveBedtimeActive by remember { mutableStateOf(readWatchBedtimeActive(context)) }
+    var isSyncing by remember { mutableStateOf(false) }
+
+    fun refreshLocalStatus() {
         dndPermissionGranted = checkDNDPermission(context)
         secureSettingsPermissionGranted = checkSecureSettingsPermission(context)
-        val capabilityClient = Wearable.getCapabilityClient(context)
-        val capabilityInfo = capabilityClient
-            .getCapability("dnd_sync", CapabilityClient.FILTER_REACHABLE)
-            .await()
-        isConnected = capabilityInfo.nodes.isNotEmpty()
+        lastSyncedAtMs = prefs.getLong(SyncMetaKeys.LAST_SYNCED_AT_MS, 0L)
+        liveDndActive = readWatchDndActive(context)
+        liveBedtimeActive = readWatchBedtimeActive(context)
+    }
 
-        Wearable.getCapabilityClient(context).addListener(
-            {
-                isConnected = it.nodes.isNotEmpty()
-            },
-            "dnd_sync"
-        )
+    fun applyCapability(info: CapabilityInfo) {
+        val nodes = info.nodes
+        isConnected = nodes.isNotEmpty()
+        val bestNode = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
+        val name = bestNode?.displayName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            pairedPhoneName = name
+            prefs.edit().putString(SyncMetaKeys.PAIRED_NODE_NAME, name).apply()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    LaunchedEffect(lifecycleState) {
+        if (lifecycleState == Lifecycle.State.RESUMED) {
+            refreshLocalStatus()
+            try {
+                val info = Wearable.getCapabilityClient(context)
+                    .getCapability(SyncPaths.CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE)
+                    .await()
+                applyCapability(info)
+            } catch (e: Exception) {
+                Log.e("WearMainScreen", "Failed to query phone capability", e)
+            }
+        }
+    }
+
+    DisposableEffect(context) {
+        val capabilityClient = Wearable.getCapabilityClient(context)
+        val capListener = CapabilityClient.OnCapabilityChangedListener { info ->
+            applyCapability(info)
+        }
+        capabilityClient.addListener(capListener, SyncPaths.CAPABILITY_NAME)
+
+        val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == SyncMetaKeys.LAST_SYNCED_AT_MS) {
+                refreshLocalStatus()
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+
+        onDispose {
+            capabilityClient.removeListener(capListener, SyncPaths.CAPABILITY_NAME)
+            prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        }
     }
 
     Page {
         item {
             Text(
-                text = stringResource(R.string.permission_header),
-                style = MaterialTheme.typography.caption1
+                text = stringResource(R.string.app_title_short),
+                style = MaterialTheme.typography.caption2,
+                color = Color(0xFFABC7FF),
+                fontWeight = FontWeight.SemiBold,
             )
         }
         item {
-            Spacer(Modifier.height(1.dp))
-        }
-        item {
-            StatusItem(
-                stringResource(R.string.dnd_permission_title),
-                dndPermissionGranted,
-                context,
-                icon = {
-                    Icon(
-                        painter = painterResource(
-                            id = if (dndPermissionGranted) {
-                                R.drawable.do_not_disturb_on
-                            } else {
-                                R.drawable.do_not_disturb_off
-                            }
-                        ),
-                        contentDescription = if (isConnected) {
-                            stringResource(R.string.dnd_permission_allowed)
-                        } else {
-                            stringResource(R.string.dnd_permission_not_allowed)
+            WatchHeroStatusCard(
+                phoneName = pairedPhoneName,
+                isConnected = isConnected,
+                isSyncing = isSyncing,
+                lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
+                dndActive = liveDndActive,
+                bedtimeActive = liveBedtimeActive,
+                onSyncClick = {
+                    coroutineScope.launch {
+                        isSyncing = true
+                        try {
+                            WatchSyncClient.requestPhoneSync(context)
+                            refreshLocalStatus()
+                        } finally {
+                            isSyncing = false
                         }
-                    )
-                }
-            ) {
-                dndPermissionGranted = checkDNDPermission(context)
-                secureSettingsPermissionGranted = checkSecureSettingsPermission(context)
-            }
-        }
-        item {
-            StatusItem(
-                stringResource(R.string.secure_settings_permission_title),
-                secureSettingsPermissionGranted,
-                context,
-                icon = {
-                    Icon(
-                        painter = painterResource(
-                            id = if (secureSettingsPermissionGranted) {
-                                R.drawable.lock
-                            } else {
-                                R.drawable.no_encryption
-                            }
-                        ),
-                        contentDescription = stringResource(R.string.secure_settings_permission_title)
-                    )
-                }
-            ) {
-                dndPermissionGranted = checkDNDPermission(context)
-                secureSettingsPermissionGranted = checkSecureSettingsPermission(context)
-            }
-        }
-        item {
-            StatusItem(
-                stringResource(R.string.phone_title),
-                isConnected,
-                context,
-                onPermissionClick = null,
-                description = stringResource(
-                    if (isConnected) {
-                        R.string.phone_connected
-                    } else {
-                        R.string.phone_not_connected
                     }
-                ),
-                icon = {
-                    Icon(
-                        painter = painterResource(
-                            id = if (isConnected) {
-                                R.drawable.mobile_friendly
-                            } else {
-                                R.drawable.mobile_off
-                            }
-                        ),
-                        contentDescription = if (isConnected) {
-                            stringResource(R.string.phone_connected)
-                        } else {
-                            stringResource(R.string.phone_not_connected)
-                        }
-                    )
-                }
+                },
+            )
+        }
+        item {
+            Text(
+                text = stringResource(R.string.setup_status_header),
+                style = MaterialTheme.typography.caption3,
+                color = Color(0xFF9AA0A6),
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        item {
+            PermissionChip(
+                title = stringResource(R.string.dnd_permission_title),
+                granted = dndPermissionGranted,
+                iconRes = if (dndPermissionGranted) R.drawable.do_not_disturb_on else R.drawable.do_not_disturb_off,
+                onClick = {
+                    refreshLocalStatus()
+                    if (!dndPermissionGranted) {
+                        openSetupGuideOnPhone(coroutineScope, context)
+                    }
+                },
+            )
+        }
+        item {
+            PermissionChip(
+                title = stringResource(R.string.secure_settings_permission_title),
+                granted = secureSettingsPermissionGranted,
+                iconRes = if (secureSettingsPermissionGranted) R.drawable.lock else R.drawable.no_encryption,
+                onClick = {
+                    refreshLocalStatus()
+                    if (!secureSettingsPermissionGranted) {
+                        openSetupGuideOnPhone(coroutineScope, context)
+                    }
+                },
+            )
+        }
+        item {
+            Text(
+                text = "v${BuildConfig.VERSION_NAME}",
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                color = Color(0xFF7C8089),
+                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
             )
         }
     }
 }
 
-/**
- * Composable displaying the status of a permission.
- */
 @Composable
-fun StatusItem(
-    title: String,
-    isAvailable: Boolean,
-    context: Context,
-    description: String? = null,
-    icon: @Composable (() -> Unit)? = null,
-    onPermissionClick: (() -> Unit)? = null
+private fun WatchHeroStatusCard(
+    phoneName: String,
+    isConnected: Boolean,
+    isSyncing: Boolean,
+    lastSyncedText: String,
+    dndActive: Boolean,
+    bedtimeActive: Boolean,
+    onSyncClick: () -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val color = if (isAvailable) {
-        MaterialTheme.colors.onSurface
-    } else {
-        MaterialTheme.colors.error
-    }
+    val containerColor = if (isConnected) ConnectedContainer else OfflineContainer
+    val contentColor = if (isConnected) ConnectedContent else OfflineContent
 
-    Chip(
+    Column(
         modifier = Modifier
-            .fillMaxWidth(),
-        onClick = {
-            onPermissionClick?.invoke()
-            if (!isAvailable) {
-                sendMessageToPhone(coroutineScope, context)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(containerColor)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.2f)),
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (isConnected) R.drawable.mobile_friendly else R.drawable.mobile_off,
+                    ),
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(15.dp),
+                )
             }
-        },
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = phoneName,
+                    color = contentColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee(),
+                )
+                val subtitle = when {
+                    isSyncing -> stringResource(R.string.status_syncing)
+                    isConnected -> lastSyncedText
+                    else -> stringResource(R.string.status_offline_queued)
+                }
+                Text(
+                    text = subtitle,
+                    color = contentColor.copy(alpha = 0.85f),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.2f))
+                    .clickable(enabled = !isSyncing, onClick = onSyncClick),
+            ) {
+                if (isSyncing) {
+                    CircularProgressIndicator(
+                        indicatorColor = contentColor,
+                        trackColor = contentColor.copy(alpha = 0.2f),
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(14.dp),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.sync),
+                        contentDescription = stringResource(R.string.action_sync_now),
+                        tint = contentColor,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(7.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(contentColor.copy(alpha = 0.18f)),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Flat, non-interactive read-only status strip matching the Phone Hero Card
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            WatchModeReadout(
+                iconRes = R.drawable.do_not_disturb_on,
+                label = stringResource(R.string.mode_dnd_label),
+                active = dndActive,
+                contentColor = contentColor,
+            )
+            WatchModeReadout(
+                iconRes = R.drawable.bedtime,
+                label = stringResource(R.string.mode_bedtime_label),
+                active = bedtimeActive,
+                contentColor = contentColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WatchModeReadout(
+    iconRes: Int,
+    label: String,
+    active: Boolean,
+    contentColor: Color,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = contentColor.copy(alpha = 0.8f),
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            color = contentColor.copy(alpha = 0.8f),
+            maxLines = 1,
+        )
+        Text(
+            text = stringResource(if (active) R.string.state_active else R.string.state_off),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PermissionChip(
+    title: String,
+    granted: Boolean,
+    iconRes: Int,
+    onClick: () -> Unit,
+) {
+    Chip(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
         label = {
             Text(
                 text = title,
-                color = MaterialTheme.colors.onSurface
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         secondaryLabel = {
             Text(
-                text = description ?: stringResource(
-                    if (isAvailable) {
-                        R.string.granted
-                    } else {
-                        R.string.denied
-                    }
-                )
+                text = stringResource(if (granted) R.string.granted else R.string.tap_for_adb_guide),
+                color = if (granted) GrantedSecondary else DeniedSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         icon = {
-            if(icon != null){
-                icon()
-            } else {
-                Icon(
-                    painter = painterResource(
-                        id = if (isAvailable) {
-                            R.drawable.check
-                        } else {
-                            R.drawable.error
-                        }
-                    ),
-                    contentDescription = if (isAvailable) {
-                        "Available"
-                    } else {
-                        "Unavailable"
-                    },
-                    tint = color
-                )
-            }
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = title,
+                tint = if (granted) GrantedTint else DeniedTint,
+            )
         },
-        colors = ChipDefaults.secondaryChipColors()
+        colors = ChipDefaults.chipColors(backgroundColor = StatusChipBackground),
     )
 }
 
 fun checkDNDPermission(context: Context): Boolean {
-    val mNotificationManager =
-        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager;
-    val allowed = mNotificationManager.isNotificationPolicyAccessGranted;
-    return allowed;
+    val notificationManager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return notificationManager.isNotificationPolicyAccessGranted
 }
 
 fun checkSecureSettingsPermission(context: Context): Boolean {
     return ContextCompat.checkSelfPermission(
         context,
-        Manifest.permission.WRITE_SECURE_SETTINGS
-    ) == PackageManager.PERMISSION_GRANTED;
+        Manifest.permission.WRITE_SECURE_SETTINGS,
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
+private fun readWatchDndActive(context: Context): Boolean {
+    val notificationManager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return SyncValues.isDndActive(notificationManager.currentInterruptionFilter)
+}
+
+private fun readWatchBedtimeActive(context: Context): Boolean {
+    return WatchSyncClient.readBedtimeState(context) == SyncValues.BEDTIME_ON
 }
 
 /**
- * Sends a link to the phone (using Play Services Message Client) to learn how to enable permissions using ADB.
+ * Opens the watch ADB setup guide on the paired phone using Jetpack's native RemoteActivityHelper.
  */
-fun sendMessageToPhone(coroutineScope: CoroutineScope, context: Context) {
+private fun openSetupGuideOnPhone(coroutineScope: CoroutineScope, context: Context) {
     coroutineScope.launch(Dispatchers.IO) {
         try {
-            val capabilityClient = Wearable.getCapabilityClient(context)
-            Log.d("sendMessageToPhone", "Getting capability")
-            val capabilityInfo = capabilityClient
-                .getCapability("dnd_sync", CapabilityClient.FILTER_REACHABLE)
-                .await()
-            if (capabilityInfo.nodes.isEmpty()) {
-                throw IllegalStateException("No reachable nodes found")
-            }
+            val remoteActivityHelper = RemoteActivityHelper(context)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .setData(Uri.parse(SyncPaths.WATCH_SETUP_GUIDE_URL))
 
-            val messageClient = Wearable.getMessageClient(context)
-            val messagePath = "/open_link"
-            val messagePayload = byteArrayOf()
+            remoteActivityHelper.startRemoteActivity(intent).await()
 
-            Log.d("sendMessageToPhone", "Sending message")
-            // Send the message and wait for the result
-            getNodes(context).map {
-                val result = messageClient.sendMessage(it, messagePath, messagePayload)
-                    .await()
-                Log.d("sendMessageToPhone", "Message sent to ${it}: ${result.toString()}")
-            }
-
-            // Show toast on the main thread after successful message sending
-            launch(Dispatchers.Main) {
-                Toast.makeText(context, "Link opened on phone", Toast.LENGTH_SHORT).show()
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.link_opened_on_phone),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         } catch (e: Exception) {
-            Log.e("sendMessageToPhone", "Error sending message", e)
-            launch(Dispatchers.Main) {
-                Toast.makeText(context, "Error sending message", Toast.LENGTH_SHORT).show()
+            Log.e("WearMainScreen", "Failed to open setup guide on phone", e)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.link_open_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
-}
-
-private fun pickBestNodeId(nodes: Set<Node>): String? {
-    if (nodes.isEmpty()) return null
-    // Find a nearby node or pick one arbitrarily.
-    return nodes.firstOrNull { it.isNearby }?.id ?: nodes.firstOrNull()?.id
-}
-
-private fun getNodes(context: Context): Collection<String> {
-    return Tasks.await(Wearable.getNodeClient(context).connectedNodes).map { it.id }
 }

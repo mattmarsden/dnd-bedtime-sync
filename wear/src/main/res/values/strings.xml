@@ -1,22 +1,25 @@
 <resources>
     <string name="app_name">DNDSync</string>
+    <string name="app_title_short">DND Sync</string>
 
-    <!-- Preference Titles -->
-    <string name="permission_header">Permissions</string>
+    <!-- Hero Status Card -->
+    <string name="default_phone_name">Paired Phone</string>
+    <string name="status_syncing">Syncing…</string>
+    <string name="status_offline_queued">Offline • Queued</string>
+    <string name="action_sync_now">Sync now</string>
+    <string name="mode_dnd_label">DND</string>
+    <string name="mode_bedtime_label">Bedtime</string>
+    <string name="state_active">Active</string>
+    <string name="state_off">Off</string>
+
+    <!-- Setup Status -->
+    <string name="setup_status_header">Setup Status</string>
     <string name="granted">Granted</string>
-    <string name="denied">Denied</string>
+    <string name="tap_for_adb_guide">Tap for ADB Guide</string>
+    <string name="dnd_permission_title">DND Access</string>
+    <string name="secure_settings_permission_title">Bedtime (Secure)</string>
 
-    <!-- Permission Preferences -->
-    <string name="dnd_permission_title">DND Permission</string>
-    <string name="dnd_permission_allowed">DND access granted</string>
-    <string name="dnd_permission_not_allowed">DND access denied</string>
-
-    <!-- Permission Preferences -->
-    <string name="secure_settings_permission_title">Secure Settings Permission</string>
-    <string name="secure_settings_permission_allowed">Secure Settings access granted</string>
-    <string name="secure_settings_permission_not_allowed">Secure Settings access denied</string>
-
-    <string name="phone_title">Phone</string>
-    <string name="phone_connected">Connected</string>
-    <string name="phone_not_connected">Disconnected</string>
+    <!-- RemoteActivityHelper feedback -->
+    <string name="link_opened_on_phone">Setup guide opened on phone</string>
+    <string name="link_open_error">Could not open guide on phone</string>
 </resources>
