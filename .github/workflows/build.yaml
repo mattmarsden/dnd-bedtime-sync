@@ -1,56 +1,80 @@
-name: Build for Android
+name: Release Android APKs
 
 on:
-  release:
-    types:
-      - published
+  push:
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v4.0.0; defaults to v<VERSION_NAME> from version.properties)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK
-        uses: actions/setup-java@v3
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
-          java-version: '21'
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
 
-      - name: Get Latest Release
-        id: release
-        uses: pozetroninc/github-action-get-latest-release@v0.8.0
-        with:
-          owner: ${{ github.repository_owner }}
-          repo: ${{ github.event.repository.name }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          excludes: "prerelease, draft"
+      - name: Resolve and validate version
+        id: version
+        run: |
+          VERSION_NAME="$(grep '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
+          VERSION_CODE="$(grep '^VERSION_CODE=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [[ "$TAG" != "v${VERSION_NAME}" ]]; then
+              echo "Error: Git tag ($TAG) does not match version.properties (v${VERSION_NAME})." >&2
+              exit 1
+            fi
+          else
+            TAG="${{ github.event.inputs.tag }}"
+            TAG="${TAG:-v${VERSION_NAME}}"
+          fi
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          chmod +x scripts/extract-release-notes.sh
+          ./scripts/extract-release-notes.sh "${{ steps.version.outputs.name }}" > release_notes.md
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Cache
-        uses: actions/cache@v3
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-android-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-android-
+      - name: Run unit tests
+        run: ./gradlew :common:test
 
-      # -------------------------
-      # Build & Sign MOBILE
-      # -------------------------
-      - name: Build mobile
-        run: ./gradlew :mobile:assembleRelease
+      - name: Build release APKs
+        run: ./gradlew :mobile:assembleRelease :wear:assembleRelease
+
+      - name: Check signing secret availability
+        id: signing
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          if [[ -n "$SIGNING_KEY" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANDROID_SIGNING_KEY secret is not set; packaging repository debug-signed APKs."
+          fi
 
       - name: Sign mobile APK
+        if: steps.signing.outputs.enabled == 'true'
         id: sign_mobile
         uses: zacharee/zipalign-sign-android-release@2.0.0
         with:
@@ -62,28 +86,8 @@ jobs:
         env:
           BUILD_TOOLS_VERSION: "35.0.0"
 
-      - name: Upload mobile APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mobile APK
-          path: ${{ steps.sign_mobile.outputs.signedReleaseFile }}
-
-      - name: Attach mobile APK to release
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: ${{ github.workspace }}/${{ steps.sign_mobile.outputs.signedReleaseFile }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          allowUpdates: true
-          omitBodyDuringUpdate: true
-          tag: ${{ steps.release.outputs.release }}
-
-      # -------------------------
-      # Build & Sign WEAR
-      # -------------------------
-      - name: Build wear
-        run: ./gradlew :wear:assembleRelease
-
       - name: Sign wear APK
+        if: steps.signing.outputs.enabled == 'true'
         id: sign_wear
         uses: zacharee/zipalign-sign-android-release@2.0.0
         with:
@@ -95,17 +99,33 @@ jobs:
         env:
           BUILD_TOOLS_VERSION: "35.0.0"
 
-      - name: Upload wear APK artifact
+      - name: Package versioned release artifacts and checksums
+        run: |
+          mkdir -p dist
+          VER="${{ steps.version.outputs.name }}"
+          if [[ "${{ steps.signing.outputs.enabled }}" == "true" ]]; then
+            cp "${{ steps.sign_mobile.outputs.signedReleaseFile }}" "dist/dndsync-mobile-v${VER}.apk"
+            cp "${{ steps.sign_wear.outputs.signedReleaseFile }}" "dist/dndsync-wear-v${VER}.apk"
+          else
+            cp mobile/build/outputs/apk/release/*.apk "dist/dndsync-mobile-v${VER}.apk"
+            cp wear/build/outputs/apk/release/*.apk "dist/dndsync-wear-v${VER}.apk"
+          fi
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Wear APK
-          path: ${{ steps.sign_wear.outputs.signedReleaseFile }}
+          name: dndsync-v${{ steps.version.outputs.name }}-apks
+          path: dist/*
 
-      - name: Attach wear APK to release
-        uses: ncipollo/release-action@v1
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
         with:
-          artifacts: ${{ github.workspace }}/${{ steps.sign_wear.outputs.signedReleaseFile }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          allowUpdates: true
-          omitBodyDuringUpdate: true
-          tag: ${{ steps.release.outputs.release }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: DND Sync ${{ steps.version.outputs.tag }}
+          body_path: release_notes.md
+          files: |
+            dist/dndsync-mobile-v${{ steps.version.outputs.name }}.apk
+            dist/dndsync-wear-v${{ steps.version.outputs.name }}.apk
+            dist/SHA256SUMS.txt
