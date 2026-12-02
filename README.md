@@ -50,30 +50,37 @@ Credits to [@rhaeus](https://github.com/rhaeus), [@DreadedLama](https://github.c
 
 Wear OS does not provide a system settings screen for DND listener access or `WRITE_SECURE_SETTINGS`, so both permissions are granted once over ADB:
 
-1. Connect your watch to your computer via Wireless ADB (watch and computer on the same Wi-Fi network):
+1. Connect your watch to your computer via Wireless ADB (watch and computer must be on the same local network):
+   - Make sure the watch is connected to Wi-Fi *(if your watch keeps sleeping Wi-Fi in favor of Bluetooth, temporarily turn off Bluetooth on the watch or stay on the Wireless debugging screen while connecting)*.
    - Enable Developer Options: **Settings → About watch → Software information → tap Software version 5 times**.
-   - Enable **ADB debugging** and **Debug over Wi-Fi** in **Developer options**.
-   - Open **Wireless debugging → Pair new device** and run:
+   - In **Settings → Developer options**, enable **ADB debugging** and **Wireless debugging** *(called **Debug over Wi-Fi** on older Wear OS versions)*.
+   - **Pair first (required on Wear OS 4+):** Tap **Wireless debugging → Pair new device**, note the **pairing IP:port** and **6-digit pairing code**, and run:
      ```bash
      adb pair <WATCH_IP>:<PAIR_PORT> <PAIR_CODE>
-     adb connect <WATCH_IP>:<CONNECT_PORT>
      ```
+   - **Then connect using the main port:** Return to the **Wireless debugging** screen, note the **IP address & Port** shown there *(this `<CONNECT_PORT>` is different from `<PAIR_PORT>` and changes whenever Wireless debugging is toggled)*, and run:
+     ```bash
+     adb connect <WATCH_IP>:<CONNECT_PORT>
+     adb devices
+     ```
+     Confirm `<WATCH_IP>:<CONNECT_PORT>   device` appears in `adb devices`. *(If your phone is also connected over ADB, pass `-s <WATCH_IP>:<CONNECT_PORT>` to each `adb` command below.)*
 2. Install the watch APK:
    ```bash
-   adb install -r dndsync-wear-vX.Y.Z.apk
+   adb -s <WATCH_IP>:<CONNECT_PORT> install -r dndsync-wear-vX.Y.Z.apk
    ```
+   *(If upgrading from a build signed with a different keystore fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, run `adb -s <WATCH_IP>:<CONNECT_PORT> uninstall it.silleellie.dndsync` first, install without `-r`, and run steps 3–4 below.)*
 3. Grant **DND Access** (allows listening for and updating DND state on the watch):
    ```bash
-   adb shell cmd notification allow_listener it.silleellie.dndsync/it.silleellie.dndsync.DNDNotificationService
+   adb -s <WATCH_IP>:<CONNECT_PORT> shell cmd notification allow_listener it.silleellie.dndsync/it.silleellie.dndsync.DNDNotificationService
    ```
 4. Grant **Secure Settings Access** (allows toggling native Bedtime Mode on the watch):
    ```bash
-   adb shell pm grant it.silleellie.dndsync android.permission.WRITE_SECURE_SETTINGS
+   adb -s <WATCH_IP>:<CONNECT_PORT> shell pm grant it.silleellie.dndsync android.permission.WRITE_SECURE_SETTINGS
    ```
 5. Open **DND Sync** on your watch and confirm **DND Access** and **Bedtime (Secure)** both show **Granted** (and your phone appears in the Hero Status Card).
 
 > [!IMPORTANT]
-> Turn **ADB debugging** and **Debug over Wi-Fi** back off on your watch when finished to avoid unnecessary battery drain.
+> Turn **ADB debugging** and **Wireless debugging** back off on your watch when finished to avoid unnecessary battery drain.
 
 ---
 
