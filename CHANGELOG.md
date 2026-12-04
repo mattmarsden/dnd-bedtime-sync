@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Smaller Release APKs (R8 & Resource Shrinking):** Enabled `minifyEnabled` and `shrinkResources` for mobile and Wear OS release builds (with `res/raw/keep.xml` preserving Wear capability discovery and stack trace line numbers retained), reducing release APK sizes by ~85%.
+- **Native Gradle Release Signing:** Migrated release APK signing from the third-party Node 20 signing action to native Gradle `signingConfigs` driven by CI secrets, with automatic fallback to the repository debug keystore.
+- **CI & Release Workflow Hardening:** Upgraded `softprops/action-gh-release` to `@v3` (Node 24), switched CI/release Gradle steps to `--no-daemon` to eliminate orphan daemon processes, and tracked `gradlew` as executable in git.
+
+### Fixed
+- Removed deprecated `package` attributes from mobile and Wear OS `AndroidManifest.xml` files to eliminate Android Gradle Plugin manifest warnings.
+
 ## [4.0.0] - 2026-12-04
 
 ### Breaking Changes
