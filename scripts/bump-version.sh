@@ -48,6 +48,11 @@ cd "$ROOT_DIR"
 CURRENT_NAME="$(grep '^VERSION_NAME=' "$VERSION_FILE" | cut -d= -f2 | tr -d '[:space:]')"
 CURRENT_CODE="$(grep '^VERSION_CODE=' "$VERSION_FILE" | cut -d= -f2 | tr -d '[:space:]')"
 
+if [[ -z "$CURRENT_NAME" || ! "$CURRENT_CODE" =~ ^[0-9]+$ ]]; then
+  echo "Error: Invalid VERSION_NAME ('$CURRENT_NAME') or VERSION_CODE ('$CURRENT_CODE') in $VERSION_FILE." >&2
+  exit 1
+fi
+
 LATEST_CHANGIE="$("$CHANGIE_BIN" latest 2>/dev/null || true)"
 LATEST_CHANGIE="${LATEST_CHANGIE#v}"
 if [[ -n "$LATEST_CHANGIE" && "$LATEST_CHANGIE" != "$CURRENT_NAME" ]]; then
@@ -103,6 +108,9 @@ EOF
 
 echo "Bumped version: ${CURRENT_NAME} (${CURRENT_CODE}) -> ${NEW_NAME} (${NEW_CODE})"
 echo "Generated: .changes/v${NEW_NAME}.md and updated CHANGELOG.md"
+if [[ ${#UNRELEASED_FILES[@]} -eq 0 ]]; then
+  echo "Note: .changes/v${NEW_NAME}.md has no entries yet; add release notes and run 'changie merge' before committing."
+fi
 echo "Next steps:"
 echo "  1. Review .changes/v${NEW_NAME}.md, CHANGELOG.md, and version.properties"
 echo "  2. git add .changes CHANGELOG.md version.properties && git commit -m \"chore(release): bump version to v${NEW_NAME}\""

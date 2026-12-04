@@ -6,6 +6,8 @@ versionExt: md
 versionFormat: '## [{{.VersionNoPrefix}}] - {{.Time.Format "2006-01-02"}}'
 kindFormat: '### {{.Kind}}'
 changeFormat: '- {{.Body}}'
+body:
+  minLength: 1
 kinds:
   - label: Breaking Changes
     key: breaking

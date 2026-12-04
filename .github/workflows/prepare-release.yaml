@@ -30,6 +30,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify workflow is dispatched from master
+        run: |
+          if [[ "${GITHUB_REF_NAME}" != "master" ]]; then
+            echo "::error::Prepare Release PR must be run from the 'master' branch (got: '${GITHUB_REF_NAME}')."
+            exit 1
+          fi
+
       - name: Install Changie
         uses: miniscruff/changie-action@v3
         with:
@@ -41,12 +48,15 @@ jobs:
           INPUT_BUMP: ${{ inputs.bump }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          TARGET="${INPUT_VERSION:-$INPUT_BUMP}"
-          chmod +x scripts/bump-version.sh
+          CLEAN_VERSION="${INPUT_VERSION//[[:space:]]/}"
+          TARGET="${CLEAN_VERSION:-$INPUT_BUMP}"
+          chmod +x scripts/bump-version.sh scripts/extract-release-notes.sh
           ./scripts/bump-version.sh "$TARGET"
 
           NEW_NAME="$(grep '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
           NEW_CODE="$(grep '^VERSION_CODE=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
+          ./scripts/extract-release-notes.sh "$NEW_NAME" > /dev/null
+
           echo "version=${NEW_NAME}" >> "$GITHUB_OUTPUT"
           echo "code=${NEW_CODE}" >> "$GITHUB_OUTPUT"
           echo "branch=release/v${NEW_NAME}" >> "$GITHUB_OUTPUT"
@@ -62,10 +72,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git checkout -B "$RELEASE_BRANCH"
-          git add .changes CHANGELOG.md version.properties
+          git add -A .changes CHANGELOG.md version.properties
           git commit -m "chore(release): prepare v${NEW_VERSION} (versionCode ${NEW_CODE})"
+
+          # Fetch existing remote release branch (if any) so --force-with-lease has up-to-date tracking ref on re-runs.
+          git fetch origin "$RELEASE_BRANCH" 2>/dev/null || true
           git push --force-with-lease -u origin "$RELEASE_BRANCH"
 
+          PR_BODY_FILE="${RUNNER_TEMP:-/tmp}/pr_body.md"
           {
             echo "## Release v${NEW_VERSION} (\`versionCode ${NEW_CODE}\`)"
             echo ""
@@ -78,15 +92,15 @@ jobs:
             echo "git checkout master && git pull"
             echo "git tag -a v${NEW_VERSION} -m \"Release v${NEW_VERSION}\" && git push origin v${NEW_VERSION}"
             echo '```'
-          } > pr_body.md
+          } > "$PR_BODY_FILE"
 
           EXISTING_PR="$(gh pr list --head "$RELEASE_BRANCH" --base master --state open --json number --jq '.[0].number // empty')"
           if [[ -n "$EXISTING_PR" ]]; then
-            gh pr edit "$EXISTING_PR" --title "chore(release): v${NEW_VERSION}" --body-file pr_body.md
+            gh pr edit "$EXISTING_PR" --title "chore(release): v${NEW_VERSION}" --body-file "$PR_BODY_FILE"
           else
             gh pr create \
               --base master \
               --head "$RELEASE_BRANCH" \
               --title "chore(release): v${NEW_VERSION}" \
-              --body-file pr_body.md
+              --body-file "$PR_BODY_FILE"
           fi

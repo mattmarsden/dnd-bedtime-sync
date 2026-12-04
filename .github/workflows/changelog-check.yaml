@@ -37,6 +37,13 @@ jobs:
             exit 1
           fi
 
+          STRAY_FILES="$(find .changes/unreleased -maxdepth 1 -type f ! -name '*.yaml' ! -name '.gitkeep')"
+          if [[ -n "$STRAY_FILES" ]]; then
+            echo "::error::Unexpected non-.yaml file(s) in .changes/unreleased/ (Changie only reads .yaml fragments):"
+            echo "$STRAY_FILES"
+            exit 1
+          fi
+
           shopt -s nullglob
           UNRELEASED=(.changes/unreleased/*.yaml)
           shopt -u nullglob
@@ -55,11 +62,13 @@ jobs:
             exit 0
           fi
 
+          git rev-parse --verify "origin/${BASE_REF}" >/dev/null 2>&1 || git fetch origin "${BASE_REF}"
           CHANGED_FILES="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          ADDED_OR_MODIFIED="$(git diff --name-only --diff-filter=AM "origin/${BASE_REF}...HEAD")"
 
           # Release PRs batch fragments into .changes/v*.md and bump version.properties.
           if grep -q '^version\.properties$' <<< "$CHANGED_FILES" \
-             && grep -qE '^\.changes/v[0-9]+\.[0-9]+\.[0-9]+\.md$' <<< "$CHANGED_FILES"; then
+             && grep -qE '^\.changes/v[0-9]+\.[0-9]+\.[0-9]+\.md$' <<< "$ADDED_OR_MODIFIED"; then
             echo "Detected release PR; skipping unreleased fragment requirement."
             exit 0
           fi
@@ -69,7 +78,7 @@ jobs:
             exit 0
           fi
 
-          if grep -qE '^\.changes/unreleased/.+\.yaml$' <<< "$CHANGED_FILES"; then
+          if grep -qE '^\.changes/unreleased/.+\.yaml$' <<< "$ADDED_OR_MODIFIED"; then
             echo "Found unreleased Changie fragment(s) for this PR."
             exit 0
           fi
