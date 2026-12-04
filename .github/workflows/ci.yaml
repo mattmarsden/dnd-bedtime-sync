@@ -26,11 +26,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Validate release scripts
+      - name: Install Changie
+        uses: miniscruff/changie-action@v3
+        with:
+          version: v1.26.0
+
+      - name: Validate release scripts and changelog
         run: |
           bash -n scripts/bump-version.sh
           bash -n scripts/extract-release-notes.sh
           VERSION_NAME="$(grep '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
+          LATEST_CHANGIE="$(changie latest)"
+          if [[ "${LATEST_CHANGIE#v}" != "$VERSION_NAME" ]]; then
+            echo "Error: version.properties ($VERSION_NAME) does not match latest Changie release (${LATEST_CHANGIE#v})." >&2
+            exit 1
+          fi
+          diff -u CHANGELOG.md <(changie merge --dry-run)
           ./scripts/extract-release-notes.sh "$VERSION_NAME" > /dev/null
 
       - name: Run unit tests

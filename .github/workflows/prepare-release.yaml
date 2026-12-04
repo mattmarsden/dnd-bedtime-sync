@@ -1,0 +1,92 @@
+name: Prepare Release PR
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "SemVer bump strategy (auto derives bump from .changes/unreleased/*.yaml)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+      version:
+        description: "Optional explicit SemVer override (e.g. 4.1.0; overrides bump strategy)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install Changie
+        uses: miniscruff/changie-action@v3
+        with:
+          version: v1.26.0
+
+      - name: Batch changelog and bump version
+        id: bump
+        env:
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          TARGET="${INPUT_VERSION:-$INPUT_BUMP}"
+          chmod +x scripts/bump-version.sh
+          ./scripts/bump-version.sh "$TARGET"
+
+          NEW_NAME="$(grep '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
+          NEW_CODE="$(grep '^VERSION_CODE=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
+          echo "version=${NEW_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${NEW_CODE}" >> "$GITHUB_OUTPUT"
+          echo "branch=release/v${NEW_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit release changes and open PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+          NEW_CODE: ${{ steps.bump.outputs.code }}
+          RELEASE_BRANCH: ${{ steps.bump.outputs.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$RELEASE_BRANCH"
+          git add .changes CHANGELOG.md version.properties
+          git commit -m "chore(release): prepare v${NEW_VERSION} (versionCode ${NEW_CODE})"
+          git push --force-with-lease -u origin "$RELEASE_BRANCH"
+
+          {
+            echo "## Release v${NEW_VERSION} (\`versionCode ${NEW_CODE}\`)"
+            echo ""
+            cat ".changes/v${NEW_VERSION}.md"
+            echo ""
+            echo "---"
+            echo "### After merging this PR"
+            echo "Create and push the release tag to trigger signed APK builds and publish the GitHub Release:"
+            echo '```bash'
+            echo "git checkout master && git pull"
+            echo "git tag -a v${NEW_VERSION} -m \"Release v${NEW_VERSION}\" && git push origin v${NEW_VERSION}"
+            echo '```'
+          } > pr_body.md
+
+          EXISTING_PR="$(gh pr list --head "$RELEASE_BRANCH" --base master --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$EXISTING_PR" ]]; then
+            gh pr edit "$EXISTING_PR" --title "chore(release): v${NEW_VERSION}" --body-file pr_body.md
+          else
+            gh pr create \
+              --base master \
+              --head "$RELEASE_BRANCH" \
+              --title "chore(release): v${NEW_VERSION}" \
+              --body-file pr_body.md
+          fi

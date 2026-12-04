@@ -1,0 +1,79 @@
+name: Changelog Check
+
+on:
+  pull_request:
+    branches:
+      - master
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changie:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install Changie
+        uses: miniscruff/changie-action@v3
+        with:
+          version: v1.26.0
+
+      - name: Validate Changie configuration and fragments
+        run: |
+          VERSION_NAME="$(grep '^VERSION_NAME=' version.properties | cut -d= -f2 | tr -d '[:space:]')"
+          LATEST_CHANGIE="$(changie latest)"
+          if [[ "${LATEST_CHANGIE#v}" != "$VERSION_NAME" ]]; then
+            echo "::error::version.properties ($VERSION_NAME) does not match latest Changie release (${LATEST_CHANGIE#v})."
+            exit 1
+          fi
+
+          if ! diff -u CHANGELOG.md <(changie merge --dry-run); then
+            echo "::error::CHANGELOG.md is out of sync with .changes/. Edit files under .changes/ and run 'changie merge'."
+            exit 1
+          fi
+
+          shopt -s nullglob
+          UNRELEASED=(.changes/unreleased/*.yaml)
+          shopt -u nullglob
+          if [[ ${#UNRELEASED[@]} -gt 0 ]]; then
+            echo "Validating ${#UNRELEASED[@]} unreleased change fragment(s)..."
+            changie batch auto --dry-run > /dev/null
+          fi
+
+      - name: Require change fragment for app changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if [[ ",${LABELS}," == *",skip-changelog,"* ]] || [[ ",${LABELS}," == *",documentation,"* ]]; then
+            echo "Skipping changelog fragment requirement due to PR label."
+            exit 0
+          fi
+
+          CHANGED_FILES="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+
+          # Release PRs batch fragments into .changes/v*.md and bump version.properties.
+          if grep -q '^version\.properties$' <<< "$CHANGED_FILES" \
+             && grep -qE '^\.changes/v[0-9]+\.[0-9]+\.[0-9]+\.md$' <<< "$CHANGED_FILES"; then
+            echo "Detected release PR; skipping unreleased fragment requirement."
+            exit 0
+          fi
+
+          if ! grep -qE '^(mobile|wear|common)/' <<< "$CHANGED_FILES"; then
+            echo "No app module files (mobile/, wear/, common/) modified; change fragment is optional."
+            exit 0
+          fi
+
+          if grep -qE '^\.changes/unreleased/.+\.yaml$' <<< "$CHANGED_FILES"; then
+            echo "Found unreleased Changie fragment(s) for this PR."
+            exit 0
+          fi
+
+          echo "::error::App code changed (mobile/, wear/, or common/) without a Changie fragment under .changes/unreleased/."
+          echo "Run 'changie new' to record a user-facing changelog entry, or add the 'skip-changelog' label for internal-only changes."
+          exit 1
