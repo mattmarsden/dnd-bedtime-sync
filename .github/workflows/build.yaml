@@ -48,15 +48,10 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Extract release notes from CHANGELOG.md
-        run: |
-          chmod +x scripts/extract-release-notes.sh
-          ./scripts/extract-release-notes.sh "${{ steps.version.outputs.name }}" > release_notes.md
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+        run: ./scripts/extract-release-notes.sh "${{ steps.version.outputs.name }}" > release_notes.md
 
       - name: Run unit tests
-        run: ./gradlew :common:test
+        run: ./gradlew --no-daemon :common:test
 
       - name: Prepare release signing keystore
         id: signing
@@ -71,8 +66,8 @@ jobs:
               exit 1
             fi
             KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+            umask 077
             printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
-            chmod 600 "$KEYSTORE_PATH"
             echo "keystore_path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
           else
             echo "keystore_path=" >> "$GITHUB_OUTPUT"
@@ -85,18 +80,11 @@ jobs:
           ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
           ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
           ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
-        run: ./gradlew :mobile:assembleRelease :wear:assembleRelease
+        run: ./gradlew --no-daemon :mobile:assembleRelease :wear:assembleRelease
 
       - name: Clean up signing keystore
         if: always()
         run: rm -f "${RUNNER_TEMP}/release.keystore"
-
-      - name: Stop Gradle daemon
-        if: always()
-        run: |
-          if [[ -x ./gradlew ]]; then
-            ./gradlew --stop
-          fi
 
       - name: Package versioned release artifacts and checksums
         run: |
