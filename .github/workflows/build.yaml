@@ -58,8 +58,38 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :common:test
 
+      - name: Prepare release signing keystore
+        id: signing
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          SIGNING_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          SIGNING_PWD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
+        run: |
+          if [[ -n "$SIGNING_KEY" ]]; then
+            if [[ -z "$SIGNING_ALIAS" || -z "$SIGNING_PWD" ]]; then
+              echo "::error::ANDROID_SIGNING_KEY is set, but ANDROID_SIGNING_KEY_ALIAS or ANDROID_SIGNING_KEY_PWD is missing."
+              exit 1
+            fi
+            KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+            printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            echo "keystore_path=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANDROID_SIGNING_KEY secret is not set; building repository debug-signed APKs."
+          fi
+
       - name: Build release APKs
+        env:
+          ANDROID_SIGNING_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
         run: ./gradlew :mobile:assembleRelease :wear:assembleRelease
+
+      - name: Clean up signing keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.keystore"
 
       - name: Stop Gradle daemon
         if: always()
@@ -68,55 +98,12 @@ jobs:
             ./gradlew --stop
           fi
 
-      - name: Check signing secret availability
-        id: signing
-        env:
-          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
-        run: |
-          if [[ -n "$SIGNING_KEY" ]]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::ANDROID_SIGNING_KEY secret is not set; packaging repository debug-signed APKs."
-          fi
-
-      - name: Sign mobile APK
-        if: steps.signing.outputs.enabled == 'true'
-        id: sign_mobile
-        uses: zacharee/zipalign-sign-android-release@2.0.0
-        with:
-          releaseDirectory: mobile/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.ANDROID_SIGNING_KEY }}
-          alias: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
-          keyPassword: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
-        env:
-          BUILD_TOOLS_VERSION: "35.0.0"
-
-      - name: Sign wear APK
-        if: steps.signing.outputs.enabled == 'true'
-        id: sign_wear
-        uses: zacharee/zipalign-sign-android-release@2.0.0
-        with:
-          releaseDirectory: wear/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.ANDROID_SIGNING_KEY }}
-          alias: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
-          keyPassword: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
-        env:
-          BUILD_TOOLS_VERSION: "35.0.0"
-
       - name: Package versioned release artifacts and checksums
         run: |
           mkdir -p dist
           VER="${{ steps.version.outputs.name }}"
-          if [[ "${{ steps.signing.outputs.enabled }}" == "true" ]]; then
-            cp "${{ steps.sign_mobile.outputs.signedReleaseFile }}" "dist/dndsync-mobile-v${VER}.apk"
-            cp "${{ steps.sign_wear.outputs.signedReleaseFile }}" "dist/dndsync-wear-v${VER}.apk"
-          else
-            cp mobile/build/outputs/apk/release/*.apk "dist/dndsync-mobile-v${VER}.apk"
-            cp wear/build/outputs/apk/release/*.apk "dist/dndsync-wear-v${VER}.apk"
-          fi
+          cp mobile/build/outputs/apk/release/*.apk "dist/dndsync-mobile-v${VER}.apk"
+          cp wear/build/outputs/apk/release/*.apk "dist/dndsync-wear-v${VER}.apk"
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload workflow artifacts
