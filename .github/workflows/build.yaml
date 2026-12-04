@@ -61,6 +61,13 @@ jobs:
       - name: Build release APKs
         run: ./gradlew :mobile:assembleRelease :wear:assembleRelease
 
+      - name: Stop Gradle daemon
+        if: always()
+        run: |
+          if [[ -x ./gradlew ]]; then
+            ./gradlew --stop
+          fi
+
       - name: Check signing secret availability
         id: signing
         env:

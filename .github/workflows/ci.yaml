@@ -39,6 +39,13 @@ jobs:
       - name: Assemble debug APKs
         run: ./gradlew :mobile:assembleDebug :wear:assembleDebug
 
+      - name: Stop Gradle daemon
+        if: always()
+        run: |
+          if [[ -x ./gradlew ]]; then
+            ./gradlew --stop
+          fi
+
       - name: Upload debug APKs
         uses: actions/upload-artifact@v6
         with:
