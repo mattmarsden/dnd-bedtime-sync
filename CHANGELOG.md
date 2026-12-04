@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [4.0.0] - 2026-12-02
+## [4.0.0] - 2026-12-04
 
 ### Breaking Changes
 - **Wear OS Data Layer Migration (`DataClient`):** Replaced legacy fire-and-forget `MessageClient` + Java `Serializable` payloads (`/wear-dnd-sync`) with persistent single-writer `DataClient` paths (`/dnd-sync/config`, `/dnd-sync/state/phone`, `/dnd-sync/state/watch`).
