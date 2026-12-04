@@ -2,154 +2,179 @@ package it.silleellie.dndsync
 
 import android.app.NotificationManager
 import android.os.Build
-import android.os.CombinedVibration
-import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.getSystemService
+import androidx.preference.PreferenceManager
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
-import it.silleellie.dndsync.shared.PhoneSignal
 import it.silleellie.dndsync.shared.PreferenceKeys
-import org.apache.commons.lang3.SerializationUtils
+import it.silleellie.dndsync.shared.SyncMetaKeys
+import it.silleellie.dndsync.shared.sync.PhoneSyncState
+import it.silleellie.dndsync.shared.sync.SyncConfig
+import it.silleellie.dndsync.shared.sync.SyncEchoGuard
+import it.silleellie.dndsync.shared.sync.SyncPaths
+import it.silleellie.dndsync.shared.sync.SyncValues
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class DNDSyncListenerService : WearableListenerService() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onDataChanged(dataEvents: DataEventBuffer) {
+        val configs = mutableListOf<SyncConfig>()
+        val phoneStates = mutableListOf<PhoneSyncState>()
+
+        for (event in dataEvents) {
+            if (event.type != DataEvent.TYPE_CHANGED) continue
+            val path = event.dataItem.uri.path ?: continue
+            val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
+            when (path) {
+                SyncPaths.CONFIG_PATH -> configs.add(SyncConfig.fromDataMap(dataMap))
+                SyncPaths.PHONE_STATE_PATH -> phoneStates.add(PhoneSyncState.fromDataMap(dataMap))
+            }
+        }
+
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        for (config in configs) {
+            Log.d(TAG, "Caching synced config from phone: $config")
+            config.writeToPreferences(prefs)
+            prefs.edit().putLong(SyncMetaKeys.LAST_SYNCED_AT_MS, System.currentTimeMillis()).apply()
+        }
+
+        for (phoneState in phoneStates) {
+            applyPhoneState(phoneState)
+        }
+    }
+
     override fun onMessageReceived(messageEvent: MessageEvent) {
-        if (messageEvent.getPath().equals(DND_SYNC_MESSAGE_PATH, ignoreCase = true)) {
-            Log.d(TAG, "received path: " + DND_SYNC_MESSAGE_PATH)
-
-            // data is now a PhoneSignal object, it must be deserialized
-            val data = messageEvent.getData()
-            val phoneSignal = SerializationUtils.deserialize<PhoneSignal>(data)
-
-            Log.d(TAG, "dndStatePhone: " + phoneSignal.dndState)
-
-            // get dnd state
-            val mNotificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            val currentDndState = mNotificationManager.getCurrentInterruptionFilter()
-
-            Log.d(TAG, "currentDndState: " + currentDndState)
-            if (currentDndState < 0 || currentDndState > 4) {
-                Log.d(TAG, "Current DND state is suspicious, should be in range [0,4]")
-            }
-
-            if (phoneSignal.dndState != null && phoneSignal.dndState == currentDndState) {
-                // avoid issue that happens due to redundant signal propagation:
-                // if dnd_as_bedtime and watch_sync_dnd are activated, when dnd is activated
-                // from the watch, dnd is activated to the phone and then bedtime is activated
-                // back on the watch. This early return avoids that.
-                return
-            } else if (phoneSignal.dndState != null) {
-                Log.d(
-                    TAG,
-                    "dndStatePhone != currentDndState: " + phoneSignal.dndState + " != " + currentDndState
-                )
-
-                changeDndSetting(mNotificationManager, phoneSignal.dndState!!)
-
-                Log.d(TAG, "vibrate: " + phoneSignal.vibratePref)
-                if (phoneSignal.vibratePref) {
-                    vibrate()
-                }
-            }
-
-            val currentBedtimeState = Settings.Global.getInt(
-                applicationContext.contentResolver, getBedtimeSettingName(), -1
+        if (messageEvent.path == SyncPaths.SYNC_REQUEST_PATH) {
+            Log.d(TAG, "Received sync request from phone")
+            val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+            val syncToPhone = prefs.getBoolean(
+                PreferenceKeys.WatchDndSync.key,
+                PreferenceKeys.WatchDndSync.defaultValue,
             )
-
-            if (phoneSignal.bedtimeState != null && phoneSignal.bedtimeState != currentBedtimeState) {
-                Log.d(
-                    TAG,
-                    "bedtimeStatePhone != currentBedtimeState: " + phoneSignal.bedtimeState + " != " + currentBedtimeState
-                )
-
-                // activating/disabling bedtime also activates/disables dnd, just like
-                // when activating bedtime manually from the watch.
-                // dndState = 2 means it's activated, dndState = 1 means it's disabled
-                val dndState = if (phoneSignal.bedtimeState == 1) 2 else 1
-                changeDndSetting(mNotificationManager, dndState)
-
-                val bedtimeModeSuccess = changeBedtimeSetting(phoneSignal.bedtimeState!!)
-                if (bedtimeModeSuccess) {
-                    Log.d(TAG, "Bedtime mode value toggled")
-                } else {
-                    Log.d(TAG, "Bedtime mode toggle failed")
+            if (syncToPhone) {
+                val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                val currentFilter = notificationManager.currentInterruptionFilter
+                serviceScope.launch {
+                    WatchSyncClient.publishWatchDndState(
+                        context = this@DNDSyncListenerService,
+                        prefs = prefs,
+                        dndFilter = currentFilter,
+                    )
                 }
-
-                if (phoneSignal.powersavePref) {
-                    val powerModeSuccess = changePowerModeSetting(phoneSignal.bedtimeState!!)
-                    if (powerModeSuccess) {
-                        Log.d(TAG, "Power Saver mode toggled")
-                    } else {
-                        Log.d(TAG, "Power Saver mode toggle failed")
-                    }
-                }
-
-                Log.d(TAG, "vibrate: " + phoneSignal.vibratePref)
-                if (phoneSignal.vibratePref) {
-                    vibrate()
-                }
+            } else {
+                prefs.edit().putLong(SyncMetaKeys.LAST_SYNCED_AT_MS, System.currentTimeMillis()).apply()
             }
         } else {
             super.onMessageReceived(messageEvent)
         }
     }
 
-    private fun changeDndSetting(mNotificationManager: NotificationManager, newSetting: Int) {
-        if (mNotificationManager.isNotificationPolicyAccessGranted()) {
-            mNotificationManager.setInterruptionFilter(newSetting)
-            Log.d(TAG, "DND set to " + newSetting)
-        } else {
-            Log.d(TAG, "attempting to set DND but access not granted")
+    private fun applyPhoneState(phoneState: PhoneSyncState) {
+        Log.d(TAG, "Applying PhoneSyncState: $phoneState")
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val editor = prefs.edit()
+        var didMutate = false
+
+        // 1. Evaluate DND independently
+        val lastProcessedDndTs = prefs.getLong(SyncMetaKeys.LAST_PROCESSED_PHONE_DND_TS, 0L)
+        if (SyncValues.isValidDndFilter(phoneState.dndFilter) &&
+            phoneState.dndUpdatedAtMs > lastProcessedDndTs
+        ) {
+            val currentDndState = notificationManager.currentInterruptionFilter
+            if (phoneState.dndFilter != currentDndState) {
+                if (changeDndSetting(notificationManager, phoneState.dndFilter)) {
+                    didMutate = true
+                }
+            }
+            editor.putLong(SyncMetaKeys.LAST_PROCESSED_PHONE_DND_TS, phoneState.dndUpdatedAtMs)
+        }
+
+        // 2. Evaluate Bedtime independently (never short-circuited by DND equality)
+        val lastProcessedBedtimeTs = prefs.getLong(SyncMetaKeys.LAST_PROCESSED_PHONE_BEDTIME_TS, 0L)
+        if (SyncValues.isValidBedtimeState(phoneState.bedtimeState) &&
+            phoneState.bedtimeUpdatedAtMs > lastProcessedBedtimeTs
+        ) {
+            val currentBedtimeState = WatchSyncClient.readBedtimeState(this)
+            if (phoneState.bedtimeState != currentBedtimeState) {
+                // Mirror native watch behavior: toggling Bedtime also toggles DND.
+                val linkedDnd = if (phoneState.bedtimeState == SyncValues.BEDTIME_ON) {
+                    SyncValues.DND_PRIORITY
+                } else {
+                    SyncValues.DND_OFF
+                }
+                changeDndSetting(notificationManager, linkedDnd)
+
+                if (changeBedtimeSetting(phoneState.bedtimeState)) {
+                    Log.d(TAG, "Bedtime mode set to ${phoneState.bedtimeState}")
+                    didMutate = true
+                } else {
+                    Log.w(TAG, "Bedtime mode toggle failed")
+                }
+            }
+            editor.putLong(SyncMetaKeys.LAST_PROCESSED_PHONE_BEDTIME_TS, phoneState.bedtimeUpdatedAtMs)
+        }
+
+        editor.putLong(SyncMetaKeys.LAST_SYNCED_AT_MS, System.currentTimeMillis())
+        editor.apply()
+
+        val vibrateEnabled = prefs.getBoolean(
+            PreferenceKeys.WatchVibrate.key,
+            PreferenceKeys.WatchVibrate.defaultValue,
+        )
+        if (didMutate && vibrateEnabled) {
+            vibrate()
         }
     }
 
-    private fun getBedtimeSettingName(): String {
-        return if (Build.MANUFACTURER == "samsung") "setting_bedtime_mode_running_state" else "bedtime_mode"
+    private fun changeDndSetting(notificationManager: NotificationManager, newFilter: Int): Boolean {
+        return if (notificationManager.isNotificationPolicyAccessGranted) {
+            SyncEchoGuard.instance.recordRemoteDnd(newFilter)
+            notificationManager.setInterruptionFilter(newFilter)
+            Log.d(TAG, "Watch DND set to $newFilter")
+            true
+        } else {
+            Log.w(TAG, "Attempting to set watch DND but notification policy access not granted")
+            false
+        }
     }
 
     private fun changeBedtimeSetting(newSetting: Int): Boolean {
-        val settingBedtimeStr = getBedtimeSettingName()
-        val bedtimeModeSuccess = Settings.Global.putInt(
-            applicationContext.contentResolver, settingBedtimeStr, newSetting
-        )
-        val zenModeSuccess = Settings.Global.putInt(
-            applicationContext.contentResolver, "zen_mode", newSetting
-        )
-
-        return bedtimeModeSuccess && zenModeSuccess
-    }
-
-    /**
-     * Changes the power mode setting.
-     *
-     * **NOTE:** does not seem to work on non-samsung watches, like the Pixel Watch.
-     */
-    private fun changePowerModeSetting(newSetting: Int): Boolean {
-        val lowPower = Settings.Global.putInt(
-            getApplicationContext().getContentResolver(), "low_power", newSetting
-        )
-        val restrictedDevicePerformance = Settings.Global.putInt(
-            getApplicationContext().getContentResolver(),
-            "restricted_device_performance",
-            newSetting
-        )
-
-        val lowPowerBackDataOff = Settings.Global.putInt(
-            getApplicationContext().getContentResolver(), "low_power_back_data_off", newSetting
-        )
-        val smConnectivityDisable = Settings.Secure.putInt(
-            getApplicationContext().getContentResolver(), "sm_connectivity_disable", newSetting
-        )
-
-        // screen timeout should be set to 10000 also, and ambient_tilt_to_wake should be set to 0
-        // but previous variable states in those 2 cases must be stored and they do not seem to stick
-        // and they are not so much important tbh (ambient tilt to wake is disabled anyways)
-        return lowPower && restrictedDevicePerformance
-                && lowPowerBackDataOff && smConnectivityDisable
+        return try {
+            SyncEchoGuard.instance.recordRemoteBedtime(newSetting)
+            val bedtimeKey = WatchSyncClient.getBedtimeSettingName()
+            val bedtimeModeSuccess = Settings.Global.putInt(
+                applicationContext.contentResolver,
+                bedtimeKey,
+                newSetting,
+            )
+            val zenModeSuccess = Settings.Global.putInt(
+                applicationContext.contentResolver,
+                "zen_mode",
+                newSetting,
+            )
+            bedtimeModeSuccess && zenModeSuccess
+        } catch (e: SecurityException) {
+            Log.w(TAG, "WRITE_SECURE_SETTINGS not granted; cannot toggle bedtime mode", e)
+            false
+        }
     }
 
     private fun vibrate() {
@@ -158,12 +183,11 @@ class DNDSyncListenerService : WearableListenerService() {
             vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
         } else {
             @Suppress("DEPRECATION")
-            vibrator?.vibrate(500)
+            vibrator?.vibrate(100)
         }
     }
 
     companion object {
         private const val TAG = "DNDSyncListenerService"
-        private const val DND_SYNC_MESSAGE_PATH = "/wear-dnd-sync"
     }
 }

@@ -2,109 +2,62 @@ package it.silleellie.dndsync
 
 import android.service.notification.NotificationListenerService
 import android.util.Log
-import com.google.android.gms.tasks.OnFailureListener
-import com.google.android.gms.tasks.OnSuccessListener
-import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.tasks.Tasks.await
-import com.google.android.gms.wearable.CapabilityClient
-import com.google.android.gms.wearable.CapabilityInfo
-import com.google.android.gms.wearable.Wearable
-import it.silleellie.dndsync.shared.WearSignal
-import org.apache.commons.lang3.SerializationUtils
-import java.util.concurrent.ExecutionException
-
+import androidx.preference.PreferenceManager
+import it.silleellie.dndsync.shared.PreferenceKeys
+import it.silleellie.dndsync.shared.sync.SyncEchoGuard
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class DNDNotificationService : NotificationListenerService() {
-    override fun onListenerConnected() {
-        Log.d(TAG, "listener connected")
-        running = true
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        //TODO enable/disable service based on app setting to save battery
-//        // We don't want to run a background service so disable and stop it
-//        // to avoid running this service in the background
-//        disableServiceComponent();
-//        Log.i(TAG, "Disabling service");
-//
-//        try {
-//            stopSelf();
-//        } catch(SecurityException e) {
-//            Log.e(TAG, "Failed to stop service");
-//        }
+    override fun onListenerConnected() {
+        Log.d(TAG, "Watch notification listener connected")
+        running = true
     }
 
-    //    private void disableServiceComponent() {
-    //        PackageManager p = getPackageManager();
-    //        ComponentName componentName = new ComponentName(this, DNDNotificationService.class);
-    //        p.setComponentEnabledSetting(componentName,PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
-    //    }
     override fun onListenerDisconnected() {
-        Log.d(TAG, "listener disconnected")
+        Log.d(TAG, "Watch notification listener disconnected")
         running = false
     }
 
-
-    override fun onInterruptionFilterChanged(interruptionFilter: Int) {
-        Log.d(TAG, "interruption filter changed to $interruptionFilter")
-
-        // preferences are now stored on the mobile app, so we send the signal nonetheless
-        // and if the user ticked the relative option then it is synced to the phone
-        Thread(Runnable { sendDNDSync(WearSignal(interruptionFilter)) }).start()
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
     }
 
-    private fun sendDNDSync(wearSignal: WearSignal?) {
-        // https://developer.android.com/training/wearables/data/messages
+    override fun onInterruptionFilterChanged(interruptionFilter: Int) {
+        Log.d(TAG, "Watch interruption filter changed to $interruptionFilter")
 
-        // search nodes for sync
-
-        var capabilityInfo: CapabilityInfo? = null
-        try {
-            capabilityInfo = await<CapabilityInfo?>(
-                Wearable.getCapabilityClient(this).getCapability(
-                    DND_SYNC_CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE
-                )
-            )
-        } catch (e: ExecutionException) {
-            e.printStackTrace()
-            Log.e(TAG, "execution error while searching nodes", e)
-            return
-        } catch (e: InterruptedException) {
-            e.printStackTrace()
-            Log.e(TAG, "interruption error while searching nodes", e)
+        if (SyncEchoGuard.instance.shouldSuppressDnd(interruptionFilter)) {
+            Log.d(TAG, "Suppressing watch DND echo for filter=$interruptionFilter")
             return
         }
 
-        // send request to all reachable nodes
-        // capabilityInfo has the reachable nodes with the dnd sync capability
-        val connectedNodes = capabilityInfo.nodes
-        if (connectedNodes.isEmpty()) {
-            // Unable to retrieve node with transcription capability
-            Log.d(TAG, "Unable to retrieve node with sync capability!")
-        } else {
-            val data = SerializationUtils.serialize(wearSignal)
-            val messageClient = Wearable.getMessageClient(this)
-            for (node in connectedNodes) {
-                try {
-                    val result = await(
-                        messageClient.sendMessage(node.id, DND_SYNC_MESSAGE_PATH, data)
-                    )
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val syncToPhone = prefs.getBoolean(
+            PreferenceKeys.WatchDndSync.key,
+            PreferenceKeys.WatchDndSync.defaultValue,
+        )
+        if (!syncToPhone) {
+            Log.d(TAG, "Watch-to-phone DND sync disabled locally; skipping radio wakeup")
+            return
+        }
 
-                    Log.d(TAG, "message sent to ${node.id}: $result")
-                } catch (e: ExecutionException) {
-                    e.printStackTrace()
-                    Log.e(TAG, "execution error while sending message", e)
-                } catch (e: InterruptedException) {
-                    e.printStackTrace()
-                    Log.e(TAG, "interruption error while sending message", e)
-                }
-            }
+        serviceScope.launch {
+            WatchSyncClient.publishWatchDndState(
+                context = this@DNDNotificationService,
+                prefs = prefs,
+                dndFilter = interruptionFilter,
+            )
         }
     }
 
     companion object {
         private const val TAG = "DNDNotificationService"
-        private const val DND_SYNC_CAPABILITY_NAME = "dnd_sync"
-        private const val DND_SYNC_MESSAGE_PATH = "/wear-dnd-sync"
-
         var running: Boolean = false
     }
 }

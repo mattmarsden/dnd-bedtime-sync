@@ -3,124 +3,131 @@ package it.silleellie.dndsync
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumePauseEffectScope
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import it.silleellie.dndsync.shared.sync.SyncPaths
+import it.silleellie.dndsync.shared.sync.SyncStatusFormatter
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(context: Context) {
     val viewModel = viewModel<MainViewModel>()
+    val dndSync by viewModel.dndSync.collectAsState()
     val dndAsBedtime by viewModel.dndAsBedtime.collectAsState()
     val bedtimeSync by viewModel.bedtimeSync.collectAsState()
-    val powerSaveEnabled by viewModel.powerSaveEnabled.collectAsState()
+    val watchSync by viewModel.watchSync.collectAsState()
+    val watchVibrate by viewModel.watchVibrate.collectAsState()
     val dndPermissionGranted by viewModel.dndPermissionGranted.collectAsState()
     val notificationState by viewModel.notificationState.collectAsState()
-    val dndSync by viewModel.dndSync.collectAsState()
     val connectivityState by viewModel.connectivityState.collectAsState()
+    val pairedWatchName by viewModel.pairedWatchName.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
+    val lastSyncedAtMs by viewModel.lastSyncedAtMs.collectAsState()
+    val liveDndActive by viewModel.liveDndActive.collectAsState()
+    val liveBedtimeActive by viewModel.liveBedtimeActive.collectAsState()
+
     val permissionsGranted = dndPermissionGranted && notificationState
     var isDialogOpen by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val state by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
-    LaunchedEffect(state){
-        viewModel.initiateStates()
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    LaunchedEffect(lifecycleState) {
+        if (lifecycleState == Lifecycle.State.RESUMED) {
+            viewModel.refreshStates()
+        }
     }
 
     if (isDialogOpen) {
         AlertDialog(
             icon = {
-                Icon(Icons.Rounded.Notifications, contentDescription = "Notifications")
+                Icon(Icons.Rounded.Notifications, contentDescription = null)
             },
             title = {
-                Text(text = stringResource(R.string.notifications_permission_title), textAlign = TextAlign.Center)
+                Text(
+                    text = stringResource(R.string.notifications_permission_title),
+                    textAlign = TextAlign.Center,
+                )
             },
             text = {
-                Text(text = stringResource(R.string.about_notification_permission_desc), textAlign = TextAlign.Center)
+                Text(
+                    text = stringResource(R.string.about_notification_permission_desc),
+                    textAlign = TextAlign.Center,
+                )
             },
-            onDismissRequest = {
-                isDialogOpen = false
-            },
+            onDismissRequest = { isDialogOpen = false },
             confirmButton = {
                 TextButton(
                     onClick = {
                         isDialogOpen = false
                         viewModel.requestNotificationPermission()
-                    }
+                    },
                 ) {
-                    Text(
-                        stringResource(
-                            android.R.string.ok
-                        )
-                    )
+                    Text(stringResource(android.R.string.ok))
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        isDialogOpen = false
-                    }
-                ) {
-                    Text(
-                        stringResource(
-                            android.R.string.cancel
-                        )
-                    )
+                TextButton(onClick = { isDialogOpen = false }) {
+                    Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -129,23 +136,22 @@ fun MainScreen(context: Context) {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    Row(
-                        modifier = Modifier.padding(end = 10.dp),
-                    ){
+                    IconButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SyncPaths.REPO_URL)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        },
+                    ) {
                         Icon(
                             painterResource(R.drawable.github),
                             tint = MaterialTheme.colorScheme.onSurface,
-                            contentDescription = "Github",
-                            modifier = Modifier.clip(CircleShape).clickable {
-                                val url = "https://github.com/Silleellie/dnd-bedtime-sync"
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
-                            }.padding(4.dp).size(25.dp)
+                            contentDescription = "GitHub",
+                            modifier = Modifier.size(22.dp),
                         )
                     }
-                }
+                },
             )
         },
         content = { padding ->
@@ -155,143 +161,357 @@ fun MainScreen(context: Context) {
                     .padding(padding)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .padding(bottom = 20.dp),
             ) {
-                ConfigurationGroup(R.string.phone_sync_header){
-                    // DND as Bedtime Switch
+                HeroStatusCard(
+                    deviceName = pairedWatchName,
+                    isConnected = connectivityState,
+                    isSyncing = isSyncing,
+                    lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
+                    dndActive = liveDndActive,
+                    bedtimeActive = liveBedtimeActive,
+                    onSyncClick = { viewModel.syncNow() },
+                )
+
+                if (!permissionsGranted) {
+                    PermissionWarningBanner(
+                        onClick = { isDialogOpen = true },
+                    )
+                }
+
+                // Phone -> Watch
+                ConfigurationGroup(R.string.phone_to_watch_header) {
                     item(
                         leadingText = R.string.sync_dnd_title,
-                        //supportingText = R.string.sync_dnd_desc,
+                        supportingText = R.string.sync_dnd_desc,
                         icon = {
                             Icon(
                                 painterResource(R.drawable.do_not_disturb_on),
-                                contentDescription = "Do Not Disturb"
+                                contentDescription = null,
                             )
                         },
                         checked = dndSync,
                         onCheckedChange = { viewModel.setDndSync(it) },
-                        enabled = permissionsGranted
+                        enabled = permissionsGranted,
                     )
-
+                    item(
+                        leadingText = R.string.sync_bedtime_title,
+                        supportingText = R.string.sync_bedtime_desc,
+                        icon = {
+                            Icon(
+                                painterResource(R.drawable.bedtime),
+                                contentDescription = null,
+                            )
+                        },
+                        checked = bedtimeSync,
+                        onCheckedChange = { viewModel.setBedtimeSync(it) },
+                        enabled = permissionsGranted,
+                    )
                     item(
                         leadingText = R.string.sync_dnd_as_bedtime_title,
                         supportingText = R.string.sync_dnd_as_bedtime_desc,
                         icon = {
                             Icon(
                                 painterResource(R.drawable.rule_settings),
-                                contentDescription = "Bedtime"
+                                contentDescription = null,
                             )
                         },
                         checked = dndAsBedtime,
                         onCheckedChange = { viewModel.setDndAsBedtime(it) },
                         enabled = dndSync && permissionsGranted,
                     )
-
-                    // Bedtime Sync Switch
-                    item(
-                        leadingText = R.string.sync_bedtime_title,
-                        //supportingText = R.string.sync_bedtime_desc,
-                        icon = {
-                            Icon(painterResource(R.drawable.bedtime), contentDescription = "Bedtime")
-                        },
-                        checked = bedtimeSync,
-                        onCheckedChange = {
-                            viewModel.setBedtimeSync(it)
-                        },
-                        enabled = permissionsGranted
-                    )
                 }
 
-                val watchSync = viewModel.watchSync.collectAsState().value
-                val watchVibrate by viewModel.watchVibrate.collectAsState()
-                ConfigurationGroup(R.string.watch_sync_header) {
-                    // Watch Sync Switch
+                // Watch -> Phone
+                ConfigurationGroup(R.string.watch_to_phone_header) {
                     item(
                         leadingText = R.string.watch_sync_dnd_title,
-                        //supportingText = R.string.watch_sync_dnd_desc,
+                        supportingText = if (watchSync) {
+                            R.string.watch_sync_dnd_active_desc
+                        } else {
+                            R.string.watch_sync_dnd_idle_desc
+                        },
                         icon = {
                             Icon(
                                 painterResource(R.drawable.do_not_disturb_on),
-                                contentDescription = "Do Not Disturb"
+                                contentDescription = null,
                             )
                         },
                         checked = watchSync,
-                        onCheckedChange = {
-                            viewModel.setWatchSync(it)
-                        },
-                        enabled = permissionsGranted
+                        onCheckedChange = { viewModel.setWatchSync(it) },
+                        enabled = permissionsGranted,
                     )
+                }
 
-                    // Watch Vibrate Switch
+                // Feedback
+                ConfigurationGroup(R.string.feedback_header) {
                     item(
                         leadingText = R.string.watch_vibrate_title,
                         supportingText = R.string.watch_vibrate_desc,
                         icon = {
                             Icon(
                                 painterResource(R.drawable.watch_vibration),
-                                contentDescription = "Vibration"
+                                contentDescription = null,
                             )
                         },
                         checked = watchVibrate,
-                        onCheckedChange = {
-                            viewModel.setWatchVibrate(it)
-                        }
+                        onCheckedChange = { viewModel.setWatchVibrate(it) },
+                        enabled = true,
                     )
                 }
 
-                var loading by remember { mutableStateOf(false) }
-                val coroutineScope = rememberCoroutineScope()
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // DND Permission Setting
-                ConfigurationGroup(R.string.permission_header){
-                    item(
-                        icon = {
-                            Icon(Icons.Rounded.Notifications, contentDescription = "Notifications")
-                        },
-                        leadingText = R.string.notifications_permission_title,
-                        supportingText = if (notificationState) R.string.notifications_permission_allowed
-                        else R.string.notifications_permission_not_allowed,
-                        onCheckedChange = {
-                            isDialogOpen = true
-                        },
-                        enabled = !notificationState,
-                        checked = notificationState
-                    )
-                    item(
-                        icon = {
-                            if(loading) CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp)
-                            )
-                                else Icon(
-                                painterResource(
-                                    if (connectivityState) R.drawable.watch_check
-                                    else R.drawable.watch
-                                ),
-                                contentDescription = "Connectivity"
-                            )
-                        },
-                        leadingText = R.string.connectivity_state_title,
-                        supportingText = if (connectivityState) R.string.connectivity_state_connected
-                        else R.string.connectivity_state_disconnected,
-                        enabled = true,
-                        onCheckedChange = {
-                            coroutineScope.launch {
-                                loading = true
-                                viewModel.updateConnectivityState()
-                                delay(1000)
-                                loading = false
-                            }
-                        }
+                // Footer
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    val statusTint = if (permissionsGranted) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !permissionsGranted) { isDialogOpen = true }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (permissionsGranted) Icons.Rounded.Check else Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = statusTint,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (permissionsGranted) {
+                                    R.string.footer_permission_active
+                                } else {
+                                    R.string.footer_permission_needed
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = statusTint,
+                        )
+                    }
+
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-        }
+        },
     )
+}
+
+@Composable
+private fun HeroStatusCard(
+    deviceName: String,
+    isConnected: Boolean,
+    isSyncing: Boolean,
+    lastSyncedText: String,
+    dndActive: Boolean,
+    bedtimeActive: Boolean,
+    onSyncClick: () -> Unit,
+) {
+    val containerColor = if (isConnected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = if (isConnected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(contentColor.copy(alpha = 0.14f)),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (isConnected) R.drawable.watch_check else R.drawable.watch,
+                        ),
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = deviceName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(),
+                    )
+                    val subtitle = when {
+                        isSyncing -> stringResource(R.string.status_syncing)
+                        isConnected -> stringResource(R.string.status_connected_with_time, lastSyncedText)
+                        else -> stringResource(R.string.status_offline_queued)
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                IconButton(
+                    onClick = onSyncClick,
+                    enabled = !isSyncing,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(contentColor.copy(alpha = 0.14f)),
+                ) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            color = contentColor,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = stringResource(R.string.action_sync_now),
+                            tint = contentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = contentColor.copy(alpha = 0.16f))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Flat, non-interactive read-only status strip (Arrangement.SpaceEvenly)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                ModeReadoutItem(
+                    iconRes = R.drawable.do_not_disturb_on,
+                    label = stringResource(R.string.mode_dnd_label),
+                    active = dndActive,
+                    contentColor = contentColor,
+                )
+                ModeReadoutItem(
+                    iconRes = R.drawable.bedtime,
+                    label = stringResource(R.string.mode_bedtime_label),
+                    active = bedtimeActive,
+                    contentColor = contentColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeReadoutItem(
+    iconRes: Int,
+    label: String,
+    active: Boolean,
+    contentColor: androidx.compose.ui.graphics.Color,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = contentColor.copy(alpha = 0.8f),
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = contentColor.copy(alpha = 0.8f),
+        )
+        Text(
+            text = stringResource(if (active) R.string.state_active else R.string.state_off),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+        )
+    }
+}
+
+@Composable
+private fun PermissionWarningBanner(onClick: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(14.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.permission_banner_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.permission_banner_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
+                )
+            }
+        }
+    }
 }
 
 @Composable
 fun ConfigurationGroup(
     title: Int,
-    content: ConfigurationGroupScopeImpl.() -> Unit
+    content: ConfigurationGroupScopeImpl.() -> Unit,
 ) {
     val items = mutableListOf<@Composable (Int, Int) -> Unit>()
 
@@ -301,7 +521,7 @@ fun ConfigurationGroup(
 }
 
 class ConfigurationGroupScopeImpl(
-    private val items: MutableList<@Composable (Int, Int) -> Unit>
+    private val items: MutableList<@Composable (Int, Int) -> Unit>,
 ) {
     fun item(
         checked: Boolean? = null,
@@ -313,8 +533,14 @@ class ConfigurationGroupScopeImpl(
     ) {
         items.add { index, total ->
             ConfigurationItem(
-                checked, onCheckedChange, leadingText,
-                supportingText, icon, enabled, index, total
+                checked,
+                onCheckedChange,
+                leadingText,
+                supportingText,
+                icon,
+                enabled,
+                index,
+                total,
             )
         }
     }
@@ -329,16 +555,20 @@ fun ConfigurationItem(
     icon: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
     index: Int = 0,
-    total: Int = 1
+    total: Int = 1,
 ) {
     val large = MaterialTheme.shapes.large.topStart
     val small = MaterialTheme.shapes.small.topStart
-    val clip = if (total <= 1) RoundedCornerShape(large) else RoundedCornerShape(
-        topStart = if (index == 0) large else small,
-        topEnd = if (index == 0) large else small,
-        bottomStart = if (index == total - 1) large else small,
-        bottomEnd = if (index == total - 1) large else small
-    )
+    val clip = if (total <= 1) {
+        RoundedCornerShape(large)
+    } else {
+        RoundedCornerShape(
+            topStart = if (index == 0) large else small,
+            topEnd = if (index == 0) large else small,
+            bottomStart = if (index == total - 1) large else small,
+            bottomEnd = if (index == total - 1) large else small,
+        )
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val modifier = Modifier
@@ -346,11 +576,9 @@ fun ConfigurationItem(
         .clip(clip)
         .clickable(
             enabled = enabled,
-            onClick = {
-                onCheckedChange(checked != true)
-            },
+            onClick = { onCheckedChange(checked != true) },
             interactionSource = interactionSource,
-            indication = ripple()
+            indication = ripple(),
         )
 
     ListItem(
@@ -369,7 +597,7 @@ fun ConfigurationItem(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = enabled,
-                    interactionSource = interactionSource
+                    interactionSource = interactionSource,
                 )
             }
         },
@@ -378,21 +606,22 @@ fun ConfigurationItem(
                 icon()
             }
         },
-        modifier = modifier
+        modifier = modifier,
     )
 }
 
 @Composable
 fun CategoryTitle(title: Int) {
     Text(
-        stringResource(title), style = MaterialTheme.typography.labelLarge.copy(
+        stringResource(title),
+        style = MaterialTheme.typography.labelLarge.copy(
             color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
         ),
         textAlign = TextAlign.Start,
         modifier = Modifier
-            .padding(vertical = 8.dp, horizontal = 16.dp)
+            .padding(top = 12.dp, bottom = 6.dp, start = 16.dp, end = 16.dp)
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.medium),
     )
 }
