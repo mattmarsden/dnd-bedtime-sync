@@ -78,6 +78,7 @@ dependencies {
     implementation(libs.horologist.compose.layout)
 
     implementation libs.androidx.wear.remote.interactions
+    implementation libs.androidx.wear.complications.data.source.ktx
     implementation libs.kotlinx.coroutines.guava
     implementation libs.kotlinx.coroutines.play.services
     implementation(libs.androidx.core.splashscreen)

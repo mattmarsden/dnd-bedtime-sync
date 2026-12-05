@@ -15,6 +15,9 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import it.silleellie.dndsync.shared.PreferenceKeys
 import it.silleellie.dndsync.shared.SyncMetaKeys
+import it.silleellie.dndsync.shared.sync.AlarmRingEvent
+import it.silleellie.dndsync.shared.sync.AlarmStopEvent
+import it.silleellie.dndsync.shared.sync.PhoneAlarmState
 import it.silleellie.dndsync.shared.sync.PhoneSyncState
 import it.silleellie.dndsync.shared.sync.SyncConfig
 import it.silleellie.dndsync.shared.sync.SyncEchoGuard
@@ -37,6 +40,7 @@ class DNDSyncListenerService : WearableListenerService() {
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         val configs = mutableListOf<SyncConfig>()
         val phoneStates = mutableListOf<PhoneSyncState>()
+        val alarmStates = mutableListOf<PhoneAlarmState>()
 
         for (event in dataEvents) {
             if (event.type != DataEvent.TYPE_CHANGED) continue
@@ -45,6 +49,7 @@ class DNDSyncListenerService : WearableListenerService() {
             when (path) {
                 SyncPaths.CONFIG_PATH -> configs.add(SyncConfig.fromDataMap(dataMap))
                 SyncPaths.PHONE_STATE_PATH -> phoneStates.add(PhoneSyncState.fromDataMap(dataMap))
+                SyncPaths.ALARM_STATE_PATH -> alarmStates.add(PhoneAlarmState.fromDataMap(dataMap))
             }
         }
 
@@ -53,37 +58,86 @@ class DNDSyncListenerService : WearableListenerService() {
             Log.d(TAG, "Caching synced config from phone: $config")
             config.writeToPreferences(prefs)
             prefs.edit().putLong(SyncMetaKeys.LAST_SYNCED_AT_MS, System.currentTimeMillis()).apply()
+
+            if (!config.alarmSync) {
+                WatchAlarmMirror.cancel(this)
+                WatchAlarmService.stopFromPhone(this, "")
+            } else {
+                WatchAlarmMirror.syncFromPreferences(this)
+            }
+            NextAlarmComplicationService.requestUpdate(this)
         }
 
         for (phoneState in phoneStates) {
             applyPhoneState(phoneState)
         }
+
+        for (alarmState in alarmStates) {
+            applyPhoneAlarmState(prefs, alarmState)
+        }
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
-        if (messageEvent.path == SyncPaths.SYNC_REQUEST_PATH) {
-            Log.d(TAG, "Received sync request from phone")
-            val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-            val syncToPhone = prefs.getBoolean(
-                PreferenceKeys.WatchDndSync.key,
-                PreferenceKeys.WatchDndSync.defaultValue,
-            )
-            if (syncToPhone) {
-                val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-                val currentFilter = notificationManager.currentInterruptionFilter
-                serviceScope.launch {
-                    WatchSyncClient.publishWatchDndState(
-                        context = this@DNDSyncListenerService,
-                        prefs = prefs,
-                        dndFilter = currentFilter,
-                    )
+        when (messageEvent.path) {
+            SyncPaths.SYNC_REQUEST_PATH -> {
+                Log.d(TAG, "Received sync request from phone")
+                val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+                val syncToPhone = prefs.getBoolean(
+                    PreferenceKeys.WatchDndSync.key,
+                    PreferenceKeys.WatchDndSync.defaultValue,
+                )
+                if (syncToPhone) {
+                    val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                    val currentFilter = notificationManager.currentInterruptionFilter
+                    serviceScope.launch {
+                        WatchSyncClient.publishWatchDndState(
+                            context = this@DNDSyncListenerService,
+                            prefs = prefs,
+                            dndFilter = currentFilter,
+                        )
+                    }
+                } else {
+                    prefs.edit().putLong(SyncMetaKeys.LAST_SYNCED_AT_MS, System.currentTimeMillis()).apply()
                 }
-            } else {
-                prefs.edit().putLong(SyncMetaKeys.LAST_SYNCED_AT_MS, System.currentTimeMillis()).apply()
             }
-        } else {
-            super.onMessageReceived(messageEvent)
+            SyncPaths.ALARM_RING_PATH -> {
+                val ringEvent = AlarmRingEvent.fromByteArray(messageEvent.data)
+                if (ringEvent == null) {
+                    Log.w(TAG, "Received malformed alarm ring payload")
+                    return
+                }
+                Log.d(TAG, "Received alarm ring from phone: $ringEvent")
+                WatchAlarmService.startRinging(this, ringEvent)
+            }
+            SyncPaths.ALARM_STOP_PATH -> {
+                val stopEvent = AlarmStopEvent.fromByteArray(messageEvent.data)
+                Log.d(TAG, "Received alarm stop from phone: $stopEvent")
+                WatchAlarmService.stopFromPhone(this, stopEvent?.alarmId.orEmpty())
+            }
+            else -> super.onMessageReceived(messageEvent)
         }
+    }
+
+    private fun applyPhoneAlarmState(
+        prefs: android.content.SharedPreferences,
+        alarmState: PhoneAlarmState,
+    ) {
+        Log.d(TAG, "Applying PhoneAlarmState: $alarmState")
+        val now = System.currentTimeMillis()
+        prefs.edit()
+            .putLong(SyncMetaKeys.NEXT_ALARM_TRIGGER_MS, alarmState.nextAlarmTriggerAtMs)
+            .putString(SyncMetaKeys.NEXT_ALARM_LABEL, alarmState.nextAlarmLabel)
+            .putString(SyncMetaKeys.NEXT_ALARM_PACKAGE, alarmState.nextAlarmPackage)
+            .putLong(SyncMetaKeys.LAST_ALARM_UPDATED_AT_MS, alarmState.updatedAtMs)
+            .putLong(SyncMetaKeys.LAST_SYNCED_AT_MS, now)
+            .apply()
+
+        val alarmSyncEnabled = prefs.getBoolean(
+            PreferenceKeys.AlarmSync.key,
+            PreferenceKeys.AlarmSync.defaultValue,
+        )
+        WatchAlarmMirror.sync(this, alarmState.nextAlarmTriggerAtMs, alarmSyncEnabled)
+        NextAlarmComplicationService.requestUpdate(this)
     }
 
     private fun applyPhoneState(phoneState: PhoneSyncState) {

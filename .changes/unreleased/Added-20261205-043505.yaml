@@ -1,0 +1,3 @@
+kind: Added
+body: '**Watch Alarm Alert Options & Companion UI Updates:** Defaults to vibrate-only (`USAGE_ALARM` haptics + bypass-DND `CATEGORY_ALARM` full-screen notification so alarms break through Bedtime Mode), adds an optional watch speaker audio toggle in Phone settings, displays the synced Next Alarm in both Phone and Watch apps, and surfaces runtime **Notifications** and Wear OS 5 **Full-Screen Alarms** setup chips on the watch.'
+time: 2026-12-05T04:35:05.000000000-08:00

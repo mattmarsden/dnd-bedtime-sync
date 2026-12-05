@@ -23,9 +23,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,6 +79,9 @@ fun MainScreen(context: Context) {
     val bedtimeSync by viewModel.bedtimeSync.collectAsState()
     val watchSync by viewModel.watchSync.collectAsState()
     val watchVibrate by viewModel.watchVibrate.collectAsState()
+    val alarmSync by viewModel.alarmSync.collectAsState()
+    val watchAlarmVibrate by viewModel.watchAlarmVibrate.collectAsState()
+    val watchAlarmSound by viewModel.watchAlarmSound.collectAsState()
     val dndPermissionGranted by viewModel.dndPermissionGranted.collectAsState()
     val notificationState by viewModel.notificationState.collectAsState()
     val connectivityState by viewModel.connectivityState.collectAsState()
@@ -83,9 +90,12 @@ fun MainScreen(context: Context) {
     val lastSyncedAtMs by viewModel.lastSyncedAtMs.collectAsState()
     val liveDndActive by viewModel.liveDndActive.collectAsState()
     val liveBedtimeActive by viewModel.liveBedtimeActive.collectAsState()
+    val nextAlarmTriggerAtMs by viewModel.nextAlarmTriggerAtMs.collectAsState()
+    val nextAlarmLabel by viewModel.nextAlarmLabel.collectAsState()
 
     val permissionsGranted = dndPermissionGranted && notificationState
     var isDialogOpen by remember { mutableStateOf(false) }
+    var isResetDialogOpen by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
@@ -131,6 +141,42 @@ fun MainScreen(context: Context) {
         )
     }
 
+    if (isResetDialogOpen) {
+        AlertDialog(
+            icon = {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = null)
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.reset_to_defaults_title),
+                    textAlign = TextAlign.Center,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.reset_to_defaults_desc),
+                    textAlign = TextAlign.Center,
+                )
+            },
+            onDismissRequest = { isResetDialogOpen = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isResetDialogOpen = false
+                        viewModel.resetToDefaults()
+                    },
+                ) {
+                    Text(stringResource(R.string.reset_to_defaults_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { isResetDialogOpen = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -163,6 +209,12 @@ fun MainScreen(context: Context) {
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 20.dp),
             ) {
+                val nextAlarmText = if (alarmSync && nextAlarmTriggerAtMs > System.currentTimeMillis()) {
+                    val base = SyncStatusFormatter.formatNextAlarm(nextAlarmTriggerAtMs)
+                    if (nextAlarmLabel.isNotBlank()) "$base · $nextAlarmLabel" else base
+                } else {
+                    null
+                }
                 HeroStatusCard(
                     deviceName = pairedWatchName,
                     isConnected = connectivityState,
@@ -170,6 +222,7 @@ fun MainScreen(context: Context) {
                     lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
                     dndActive = liveDndActive,
                     bedtimeActive = liveBedtimeActive,
+                    nextAlarmText = nextAlarmText,
                     onSyncClick = { viewModel.syncNow() },
                 )
 
@@ -220,6 +273,19 @@ fun MainScreen(context: Context) {
                         onCheckedChange = { viewModel.setDndAsBedtime(it) },
                         enabled = dndSync && permissionsGranted,
                     )
+                    item(
+                        leadingText = R.string.sync_alarm_title,
+                        supportingText = R.string.sync_alarm_desc,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Alarm,
+                                contentDescription = null,
+                            )
+                        },
+                        checked = alarmSync,
+                        onCheckedChange = { viewModel.setAlarmSync(it) },
+                        enabled = permissionsGranted,
+                    )
                 }
 
                 // Watch -> Phone
@@ -258,9 +324,50 @@ fun MainScreen(context: Context) {
                         onCheckedChange = { viewModel.setWatchVibrate(it) },
                         enabled = true,
                     )
+                    item(
+                        leadingText = R.string.watch_alarm_vibrate_title,
+                        supportingText = R.string.watch_alarm_vibrate_desc,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Vibration,
+                                contentDescription = null,
+                            )
+                        },
+                        checked = watchAlarmVibrate,
+                        onCheckedChange = { viewModel.setWatchAlarmVibrate(it) },
+                        enabled = alarmSync && permissionsGranted,
+                    )
+                    item(
+                        leadingText = R.string.watch_alarm_sound_title,
+                        supportingText = R.string.watch_alarm_sound_desc,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = null,
+                            )
+                        },
+                        checked = watchAlarmSound,
+                        onCheckedChange = { viewModel.setWatchAlarmSound(it) },
+                        enabled = alarmSync && permissionsGranted,
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                TextButton(
+                    onClick = { isResetDialogOpen = true },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.reset_to_defaults_button))
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Footer
                 Row(
@@ -321,6 +428,7 @@ private fun HeroStatusCard(
     lastSyncedText: String,
     dndActive: Boolean,
     bedtimeActive: Boolean,
+    nextAlarmText: String?,
     onSyncClick: () -> Unit,
 ) {
     val containerColor = if (isConnected) {
@@ -434,6 +542,38 @@ private fun HeroStatusCard(
                     active = bedtimeActive,
                     contentColor = contentColor,
                 )
+            }
+
+            if (nextAlarmText != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = contentColor.copy(alpha = 0.16f))
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Alarm,
+                        contentDescription = null,
+                        tint = contentColor.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${stringResource(R.string.mode_alarm_label)}: ",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.8f),
+                    )
+                    Text(
+                        text = nextAlarmText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

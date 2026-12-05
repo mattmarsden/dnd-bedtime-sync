@@ -42,6 +42,15 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
     private val _watchVibrate = MutableStateFlow(preferencesHelper.getValue(PreferenceKeys.WatchVibrate))
     val watchVibrate: StateFlow<Boolean> = _watchVibrate
 
+    private val _alarmSync = MutableStateFlow(preferencesHelper.getValue(PreferenceKeys.AlarmSync))
+    val alarmSync: StateFlow<Boolean> = _alarmSync
+
+    private val _watchAlarmVibrate = MutableStateFlow(preferencesHelper.getValue(PreferenceKeys.WatchAlarmVibrate))
+    val watchAlarmVibrate: StateFlow<Boolean> = _watchAlarmVibrate
+
+    private val _watchAlarmSound = MutableStateFlow(preferencesHelper.getValue(PreferenceKeys.WatchAlarmSound))
+    val watchAlarmSound: StateFlow<Boolean> = _watchAlarmSound
+
     private val _dndPermissionGranted = MutableStateFlow(checkDNDPermission())
     val dndPermissionGranted: StateFlow<Boolean> = _dndPermissionGranted
 
@@ -68,6 +77,12 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
     private val _liveBedtimeActive = MutableStateFlow(readCurrentBedtimeActive())
     val liveBedtimeActive: StateFlow<Boolean> = _liveBedtimeActive
 
+    private val _nextAlarmTriggerAtMs = MutableStateFlow(readNextAlarmTriggerAtMs())
+    val nextAlarmTriggerAtMs: StateFlow<Long> = _nextAlarmTriggerAtMs
+
+    private val _nextAlarmLabel = MutableStateFlow(prefs.getString(SyncMetaKeys.NEXT_ALARM_LABEL, "") ?: "")
+    val nextAlarmLabel: StateFlow<String> = _nextAlarmLabel
+
     private val capabilityListener = CapabilityClient.OnCapabilityChangedListener { info ->
         applyCapabilityInfo(info)
     }
@@ -82,6 +97,12 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
             }
             SyncMetaKeys.LAST_PHONE_BEDTIME_STATE -> {
                 _liveBedtimeActive.value = readCurrentBedtimeActive()
+            }
+            SyncMetaKeys.NEXT_ALARM_TRIGGER_MS,
+            SyncMetaKeys.NEXT_ALARM_LABEL,
+            -> {
+                _nextAlarmTriggerAtMs.value = readNextAlarmTriggerAtMs()
+                _nextAlarmLabel.value = prefs.getString(SyncMetaKeys.NEXT_ALARM_LABEL, "") ?: ""
             }
         }
     }
@@ -105,15 +126,23 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
         _bedtimeSync.value = preferencesHelper.getValue(PreferenceKeys.BedtimeSync)
         _watchSync.value = preferencesHelper.getValue(PreferenceKeys.WatchDndSync)
         _watchVibrate.value = preferencesHelper.getValue(PreferenceKeys.WatchVibrate)
+        _alarmSync.value = preferencesHelper.getValue(PreferenceKeys.AlarmSync)
+        _watchAlarmVibrate.value = preferencesHelper.getValue(PreferenceKeys.WatchAlarmVibrate)
+        _watchAlarmSound.value = preferencesHelper.getValue(PreferenceKeys.WatchAlarmSound)
 
         _dndPermissionGranted.value = checkDNDPermission()
         _notificationState.value = isNotificationListenerEnabled(app)
         _lastSyncedAtMs.value = prefs.getLong(SyncMetaKeys.LAST_SYNCED_AT_MS, 0L)
         _liveDndActive.value = readCurrentDndActive()
         _liveBedtimeActive.value = readCurrentBedtimeActive()
+        _nextAlarmTriggerAtMs.value = readNextAlarmTriggerAtMs()
+        _nextAlarmLabel.value = prefs.getString(SyncMetaKeys.NEXT_ALARM_LABEL, "") ?: ""
 
         viewModelScope.launch {
             refreshConnectivity()
+            if (_alarmSync.value) {
+                PhoneSyncClient.publishAlarmState(app, prefs)
+            }
         }
     }
 
@@ -127,6 +156,7 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
                 val currentFilter = notificationManager.currentInterruptionFilter
                 _liveDndActive.value = SyncValues.isDndActive(currentFilter)
                 _liveBedtimeActive.value = readCurrentBedtimeActive()
+                _nextAlarmTriggerAtMs.value = readNextAlarmTriggerAtMs()
 
                 PhoneSyncClient.publishConfig(app, prefs)
                 PhoneSyncClient.publishPhoneState(
@@ -135,6 +165,7 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
                     dndFilter = currentFilter,
                     forceTimestamp = true,
                 )
+                PhoneSyncClient.publishAlarmState(app, prefs)
                 PhoneSyncClient.requestPeerSync(app)
             } finally {
                 _isSyncing.value = false
@@ -172,6 +203,59 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
         pushConfigToWatch()
     }
 
+    fun setAlarmSync(value: Boolean) {
+        _alarmSync.value = value
+        preferencesHelper.setValue(PreferenceKeys.AlarmSync, value)
+        viewModelScope.launch {
+            PhoneSyncClient.publishConfig(app, prefs)
+            if (value) {
+                PhoneSyncClient.publishAlarmState(app, prefs)
+                _nextAlarmTriggerAtMs.value = readNextAlarmTriggerAtMs()
+            } else {
+                PhoneSyncClient.clearAlarmState(app, prefs)
+                _nextAlarmTriggerAtMs.value = 0L
+                _nextAlarmLabel.value = ""
+            }
+        }
+    }
+
+    fun setWatchAlarmVibrate(value: Boolean) {
+        _watchAlarmVibrate.value = value
+        preferencesHelper.setValue(PreferenceKeys.WatchAlarmVibrate, value)
+        pushConfigToWatch()
+    }
+
+    fun setWatchAlarmSound(value: Boolean) {
+        _watchAlarmSound.value = value
+        preferencesHelper.setValue(PreferenceKeys.WatchAlarmSound, value)
+        pushConfigToWatch()
+    }
+
+    fun resetToDefaults() {
+        for (pref in PreferenceKeys.entries) {
+            preferencesHelper.setValue(pref, pref.defaultValue)
+        }
+        _dndSync.value = PreferenceKeys.DndSync.defaultValue
+        _dndAsBedtime.value = PreferenceKeys.DndAsBedtime.defaultValue
+        _bedtimeSync.value = PreferenceKeys.BedtimeSync.defaultValue
+        _watchSync.value = PreferenceKeys.WatchDndSync.defaultValue
+        _watchVibrate.value = PreferenceKeys.WatchVibrate.defaultValue
+        _alarmSync.value = PreferenceKeys.AlarmSync.defaultValue
+        _watchAlarmVibrate.value = PreferenceKeys.WatchAlarmVibrate.defaultValue
+        _watchAlarmSound.value = PreferenceKeys.WatchAlarmSound.defaultValue
+        _nextAlarmTriggerAtMs.value = 0L
+        _nextAlarmLabel.value = ""
+
+        viewModelScope.launch {
+            PhoneSyncClient.publishConfig(app, prefs)
+            if (PreferenceKeys.AlarmSync.defaultValue) {
+                PhoneSyncClient.publishAlarmState(app, prefs)
+            } else {
+                PhoneSyncClient.clearAlarmState(app, prefs)
+            }
+        }
+    }
+
     fun requestNotificationPermission() {
         _notificationState.value = isNotificationListenerEnabled(app)
         if (!_notificationState.value) {
@@ -186,6 +270,11 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             PhoneSyncClient.publishConfig(app, prefs)
         }
+    }
+
+    private fun readNextAlarmTriggerAtMs(): Long {
+        val live = PhoneSyncClient.readNextAlarmClock(app).triggerAtMs
+        return if (live > 0L) live else prefs.getLong(SyncMetaKeys.NEXT_ALARM_TRIGGER_MS, 0L)
     }
 
     private suspend fun refreshConnectivity() {

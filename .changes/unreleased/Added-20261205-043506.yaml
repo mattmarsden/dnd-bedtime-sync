@@ -1,0 +1,3 @@
+kind: Added
+body: '**Unit Tests (`:common` & `:mobile`):** Added 13 unit tests covering alarm sync config/state models, versioned binary payload round-trips, clock-skew freshness guards, next-alarm time formatting, and ringing vs. upcoming/snoozing alarm notification classification across Google Clock and third-party clock apps.'
+time: 2026-12-05T04:35:06.000000000-08:00
