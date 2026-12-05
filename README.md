@@ -113,7 +113,7 @@ All sync preferences are managed in the **Phone** app and automatically replicat
   ```bash
   changie new
   ```
-  PRs modifying app modules (`mobile/`, `wear/`, or `common/`) are checked in CI for a change fragment (add the `skip-changelog` label for internal-only changes).
+  PRs modifying app modules (`mobile/`, `wear/`, or `common/`) are checked in CI for a change fragment (add the `skip-changelog` label for internal-only changes). See [CONTRIBUTING.md](CONTRIBUTING.md#writing-changelog-fragments-changie) for fragment granularity, formatting conventions, and SemVer `kind` guidelines.
 - **Preparing a Release:**
   - **Locally:** Run `./scripts/bump-version.sh` (defaults to `auto` SemVer based on unreleased fragments, or pass `major|minor|patch|X.Y.Z`). This batches `.changes/unreleased/*.yaml` into `.changes/vX.Y.Z.md`, regenerates [`CHANGELOG.md`](CHANGELOG.md), and bumps `VERSION_NAME` and `VERSION_CODE` in [`version.properties`](version.properties).
   - **Via GitHub Actions:** Run the **Prepare Release PR** workflow (`workflow_dispatch`) to batch changes and open a `release/vX.Y.Z` pull request automatically.
