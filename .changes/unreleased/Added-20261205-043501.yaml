@@ -1,0 +1,3 @@
+kind: Added
+body: '**Phone → Watch Alarm Sync (Opt-In):** Syncs your phone''s next scheduled alarm via persistent `DataClient` (`/dnd-sync/state/alarm`) and mirrors actively ringing alarms from any clock app (`CATEGORY_ALARM` + `fullScreenIntent` / `FLAG_INSISTENT`) over real-time `MessageClient` with clock-skew freshness guards, pre-alarm label enrichment, and post-snooze loop prevention. Disabled by default so existing setups are unchanged until enabled.'
+time: 2026-12-05T04:35:01.000000000-08:00
