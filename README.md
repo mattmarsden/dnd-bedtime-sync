@@ -101,8 +101,12 @@ All sync preferences are managed in the **Phone** app and automatically replicat
 
 - **Signing Requirement:** Play Services Wearable Data Layer requires both `:mobile` and `:wear` APKs to be signed with the **same keystore** and share the same `applicationId`.
 - **Single-Source Versioning:** Both modules read `VERSION_NAME` and `VERSION_CODE` from [`version.properties`](version.properties).
-- **Bumping a Release:**
+- **Recording Changes (Changie):** User-facing changes are tracked as individual fragments under `.changes/unreleased/` using [Changie](https://changie.dev/) instead of editing `CHANGELOG.md` directly:
   ```bash
-  ./scripts/bump-version.sh <major|minor|patch|X.Y.Z>
+  changie new
   ```
-  This increments `version.properties` and stamps the `[Unreleased]` section of [`CHANGELOG.md`](CHANGELOG.md). Pushing a matching git tag (`vX.Y.Z`) triggers GitHub Actions to run tests, validate the tag against `version.properties`, build & sign both APKs, extract release notes from `CHANGELOG.md`, and publish the GitHub Release with SHA-256 checksums.
+  PRs modifying app modules (`mobile/`, `wear/`, or `common/`) are checked in CI for a change fragment (add the `skip-changelog` label for internal-only changes).
+- **Preparing a Release:**
+  - **Locally:** Run `./scripts/bump-version.sh` (defaults to `auto` SemVer based on unreleased fragments, or pass `major|minor|patch|X.Y.Z`). This batches `.changes/unreleased/*.yaml` into `.changes/vX.Y.Z.md`, regenerates [`CHANGELOG.md`](CHANGELOG.md), and bumps `VERSION_NAME` and `VERSION_CODE` in [`version.properties`](version.properties).
+  - **Via GitHub Actions:** Run the **Prepare Release PR** workflow (`workflow_dispatch`) to batch changes and open a `release/vX.Y.Z` pull request automatically.
+- **Publishing a Release:** Pushing a matching git tag (`vX.Y.Z`) triggers GitHub Actions to run tests, validate the tag against `version.properties`, build & sign both APKs, extract release notes from `CHANGELOG.md`, and publish the GitHub Release with SHA-256 checksums.
