@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Warning
@@ -94,6 +95,7 @@ fun MainScreen(context: Context) {
 
     val permissionsGranted = dndPermissionGranted && notificationState
     var isDialogOpen by remember { mutableStateOf(false) }
+    var isResetDialogOpen by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
@@ -133,6 +135,42 @@ fun MainScreen(context: Context) {
             },
             dismissButton = {
                 TextButton(onClick = { isDialogOpen = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (isResetDialogOpen) {
+        AlertDialog(
+            icon = {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = null)
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.reset_to_defaults_title),
+                    textAlign = TextAlign.Center,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.reset_to_defaults_desc),
+                    textAlign = TextAlign.Center,
+                )
+            },
+            onDismissRequest = { isResetDialogOpen = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isResetDialogOpen = false
+                        viewModel.resetToDefaults()
+                    },
+                ) {
+                    Text(stringResource(R.string.reset_to_defaults_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { isResetDialogOpen = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -314,7 +352,22 @@ fun MainScreen(context: Context) {
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                TextButton(
+                    onClick = { isResetDialogOpen = true },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.reset_to_defaults_button))
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Footer
                 Row(
@@ -492,7 +545,9 @@ private fun HeroStatusCard(
             }
 
             if (nextAlarmText != null) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = contentColor.copy(alpha = 0.16f))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

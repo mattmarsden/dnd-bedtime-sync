@@ -18,6 +18,7 @@ class AlarmSyncModelsTest {
             SyncConfig.KEY_BEDTIME_SYNC to true,
         )
         val restored = SyncConfig.fromKeyValues(legacyMap)
+        assertTrue(restored.watchVibrate)
         assertFalse(restored.alarmSync)
         assertTrue(restored.watchAlarmVibrate)
         assertFalse(restored.watchAlarmSound)

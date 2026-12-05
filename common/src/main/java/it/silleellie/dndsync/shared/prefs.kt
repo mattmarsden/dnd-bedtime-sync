@@ -5,7 +5,7 @@ enum class PreferenceKeys(val key: String, val defaultValue: Boolean = true) {
     DndAsBedtime("dnd_as_bedtime_key", false),
     BedtimeSync("bedtime_sync_key", true),
     DndSync("dnd_sync_key", true),
-    WatchVibrate("watch_vibrate_key", false),
+    WatchVibrate("watch_vibrate_key", true),
     AlarmSync("alarm_sync_key", false),
     WatchAlarmVibrate("watch_alarm_vibrate_key", true),
     WatchAlarmSound("watch_alarm_sound_key", false),

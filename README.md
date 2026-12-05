@@ -96,7 +96,7 @@ All sync preferences are managed in the **Phone** app and automatically replicat
 - **Sync watch DND to phone:** Enables 2-way DND sync so DND changes on your watch update your phone. When disabled, the watch stays silent to conserve battery.
 
 ### Feedback
-- **Vibrate watch on sync:** Triggers a single subtle haptic click on the watch when synced state changes.
+- **Vibrate watch on sync (On by default):** Triggers a single subtle haptic click on the watch when synced state changes.
 - **Vibrate watch on alarm (On by default when Alarm Sync is enabled):** Buzzes the watch wrist using `USAGE_ALARM` haptics (bypasses DND & Bedtime Mode).
 - **Play alarm sound on watch (Off by default):** Optionally plays an alarm tone on the watch speaker in addition to vibration.
 

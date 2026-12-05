@@ -52,6 +52,12 @@
     <string name="watch_alarm_sound_title">Play alarm sound on watch</string>
     <string name="watch_alarm_sound_desc">Also ring through watch speaker (off by default for vibrate-only)</string>
 
+    <!-- Reset to Defaults -->
+    <string name="reset_to_defaults_button">Reset to defaults</string>
+    <string name="reset_to_defaults_title">Reset settings to defaults?</string>
+    <string name="reset_to_defaults_desc">This restores all sync and feedback toggles to their default values and syncs them to your watch.</string>
+    <string name="reset_to_defaults_confirm">Reset</string>
+
     <!-- Permission Dialog -->
     <string name="notifications_permission_title">Notification Permission</string>
     <string name="about_notification_permission_desc">This app reads and updates Do Not Disturb, Bedtime, and ringing alarm notifications using Notification Access so they stay synced with your watch.</string>

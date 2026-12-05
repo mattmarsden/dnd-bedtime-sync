@@ -231,6 +231,31 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
         pushConfigToWatch()
     }
 
+    fun resetToDefaults() {
+        for (pref in PreferenceKeys.entries) {
+            preferencesHelper.setValue(pref, pref.defaultValue)
+        }
+        _dndSync.value = PreferenceKeys.DndSync.defaultValue
+        _dndAsBedtime.value = PreferenceKeys.DndAsBedtime.defaultValue
+        _bedtimeSync.value = PreferenceKeys.BedtimeSync.defaultValue
+        _watchSync.value = PreferenceKeys.WatchDndSync.defaultValue
+        _watchVibrate.value = PreferenceKeys.WatchVibrate.defaultValue
+        _alarmSync.value = PreferenceKeys.AlarmSync.defaultValue
+        _watchAlarmVibrate.value = PreferenceKeys.WatchAlarmVibrate.defaultValue
+        _watchAlarmSound.value = PreferenceKeys.WatchAlarmSound.defaultValue
+        _nextAlarmTriggerAtMs.value = 0L
+        _nextAlarmLabel.value = ""
+
+        viewModelScope.launch {
+            PhoneSyncClient.publishConfig(app, prefs)
+            if (PreferenceKeys.AlarmSync.defaultValue) {
+                PhoneSyncClient.publishAlarmState(app, prefs)
+            } else {
+                PhoneSyncClient.clearAlarmState(app, prefs)
+            }
+        }
+    }
+
     fun requestNotificationPermission() {
         _notificationState.value = isNotificationListenerEnabled(app)
         if (!_notificationState.value) {
