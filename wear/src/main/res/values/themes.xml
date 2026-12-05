@@ -14,4 +14,9 @@
 
         <!-- Customize your theme here. -->
     </style>
+
+    <style name="Theme.DNDSync.Alarm" parent="Theme.DNDSync">
+        <item name="android:windowSwipeToDismiss">false</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

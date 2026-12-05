@@ -25,6 +25,9 @@ data class SyncConfig(
     val bedtimeSync: Boolean = PreferenceKeys.BedtimeSync.defaultValue,
     val watchDndSync: Boolean = PreferenceKeys.WatchDndSync.defaultValue,
     val watchVibrate: Boolean = PreferenceKeys.WatchVibrate.defaultValue,
+    val alarmSync: Boolean = PreferenceKeys.AlarmSync.defaultValue,
+    val watchAlarmVibrate: Boolean = PreferenceKeys.WatchAlarmVibrate.defaultValue,
+    val watchAlarmSound: Boolean = PreferenceKeys.WatchAlarmSound.defaultValue,
     val updatedAtMs: Long = 0L,
 ) {
     fun toKeyValues(): Map<String, Any> = mapOf(
@@ -33,6 +36,9 @@ data class SyncConfig(
         KEY_BEDTIME_SYNC to bedtimeSync,
         KEY_WATCH_DND_SYNC to watchDndSync,
         KEY_WATCH_VIBRATE to watchVibrate,
+        KEY_ALARM_SYNC to alarmSync,
+        KEY_WATCH_ALARM_VIBRATE to watchAlarmVibrate,
+        KEY_WATCH_ALARM_SOUND to watchAlarmSound,
         KEY_UPDATED_AT_MS to updatedAtMs,
     )
 
@@ -42,6 +48,9 @@ data class SyncConfig(
         dataMap.putBoolean(KEY_BEDTIME_SYNC, bedtimeSync)
         dataMap.putBoolean(KEY_WATCH_DND_SYNC, watchDndSync)
         dataMap.putBoolean(KEY_WATCH_VIBRATE, watchVibrate)
+        dataMap.putBoolean(KEY_ALARM_SYNC, alarmSync)
+        dataMap.putBoolean(KEY_WATCH_ALARM_VIBRATE, watchAlarmVibrate)
+        dataMap.putBoolean(KEY_WATCH_ALARM_SOUND, watchAlarmSound)
         dataMap.putLong(KEY_UPDATED_AT_MS, updatedAtMs)
     }
 
@@ -52,6 +61,9 @@ data class SyncConfig(
             .putBoolean(PreferenceKeys.BedtimeSync.key, bedtimeSync)
             .putBoolean(PreferenceKeys.WatchDndSync.key, watchDndSync)
             .putBoolean(PreferenceKeys.WatchVibrate.key, watchVibrate)
+            .putBoolean(PreferenceKeys.AlarmSync.key, alarmSync)
+            .putBoolean(PreferenceKeys.WatchAlarmVibrate.key, watchAlarmVibrate)
+            .putBoolean(PreferenceKeys.WatchAlarmSound.key, watchAlarmSound)
             .apply()
     }
 
@@ -61,6 +73,9 @@ data class SyncConfig(
         const val KEY_BEDTIME_SYNC = "bedtime_sync"
         const val KEY_WATCH_DND_SYNC = "watch_dnd_sync"
         const val KEY_WATCH_VIBRATE = "watch_vibrate"
+        const val KEY_ALARM_SYNC = "alarm_sync"
+        const val KEY_WATCH_ALARM_VIBRATE = "watch_alarm_vibrate"
+        const val KEY_WATCH_ALARM_SOUND = "watch_alarm_sound"
         const val KEY_UPDATED_AT_MS = "updated_at_ms"
 
         fun fromPreferences(prefs: SharedPreferences, updatedAtMs: Long = System.currentTimeMillis()): SyncConfig {
@@ -70,6 +85,15 @@ data class SyncConfig(
                 bedtimeSync = prefs.getBoolean(PreferenceKeys.BedtimeSync.key, PreferenceKeys.BedtimeSync.defaultValue),
                 watchDndSync = prefs.getBoolean(PreferenceKeys.WatchDndSync.key, PreferenceKeys.WatchDndSync.defaultValue),
                 watchVibrate = prefs.getBoolean(PreferenceKeys.WatchVibrate.key, PreferenceKeys.WatchVibrate.defaultValue),
+                alarmSync = prefs.getBoolean(PreferenceKeys.AlarmSync.key, PreferenceKeys.AlarmSync.defaultValue),
+                watchAlarmVibrate = prefs.getBoolean(
+                    PreferenceKeys.WatchAlarmVibrate.key,
+                    PreferenceKeys.WatchAlarmVibrate.defaultValue,
+                ),
+                watchAlarmSound = prefs.getBoolean(
+                    PreferenceKeys.WatchAlarmSound.key,
+                    PreferenceKeys.WatchAlarmSound.defaultValue,
+                ),
                 updatedAtMs = updatedAtMs,
             )
         }
@@ -80,6 +104,11 @@ data class SyncConfig(
             bedtimeSync = map[KEY_BEDTIME_SYNC] as? Boolean ?: PreferenceKeys.BedtimeSync.defaultValue,
             watchDndSync = map[KEY_WATCH_DND_SYNC] as? Boolean ?: PreferenceKeys.WatchDndSync.defaultValue,
             watchVibrate = map[KEY_WATCH_VIBRATE] as? Boolean ?: PreferenceKeys.WatchVibrate.defaultValue,
+            alarmSync = map[KEY_ALARM_SYNC] as? Boolean ?: PreferenceKeys.AlarmSync.defaultValue,
+            watchAlarmVibrate = map[KEY_WATCH_ALARM_VIBRATE] as? Boolean
+                ?: PreferenceKeys.WatchAlarmVibrate.defaultValue,
+            watchAlarmSound = map[KEY_WATCH_ALARM_SOUND] as? Boolean
+                ?: PreferenceKeys.WatchAlarmSound.defaultValue,
             updatedAtMs = (map[KEY_UPDATED_AT_MS] as? Number)?.toLong() ?: 0L,
         )
 
@@ -89,6 +118,15 @@ data class SyncConfig(
             bedtimeSync = dataMap.getBoolean(KEY_BEDTIME_SYNC, PreferenceKeys.BedtimeSync.defaultValue),
             watchDndSync = dataMap.getBoolean(KEY_WATCH_DND_SYNC, PreferenceKeys.WatchDndSync.defaultValue),
             watchVibrate = dataMap.getBoolean(KEY_WATCH_VIBRATE, PreferenceKeys.WatchVibrate.defaultValue),
+            alarmSync = dataMap.getBoolean(KEY_ALARM_SYNC, PreferenceKeys.AlarmSync.defaultValue),
+            watchAlarmVibrate = dataMap.getBoolean(
+                KEY_WATCH_ALARM_VIBRATE,
+                PreferenceKeys.WatchAlarmVibrate.defaultValue,
+            ),
+            watchAlarmSound = dataMap.getBoolean(
+                KEY_WATCH_ALARM_SOUND,
+                PreferenceKeys.WatchAlarmSound.defaultValue,
+            ),
             updatedAtMs = dataMap.getLong(KEY_UPDATED_AT_MS, 0L),
         )
     }

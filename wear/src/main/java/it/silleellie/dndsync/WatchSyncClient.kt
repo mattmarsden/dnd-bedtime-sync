@@ -9,9 +9,12 @@ import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import it.silleellie.dndsync.shared.SyncMetaKeys
+import it.silleellie.dndsync.shared.sync.AlarmAction
+import it.silleellie.dndsync.shared.sync.AlarmActionCommand
 import it.silleellie.dndsync.shared.sync.SyncPaths
 import it.silleellie.dndsync.shared.sync.SyncValues
 import it.silleellie.dndsync.shared.sync.WatchSyncState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 
 object WatchSyncClient {
@@ -69,21 +72,71 @@ object WatchSyncClient {
     }
 
     suspend fun requestPhoneSync(context: Context): Boolean {
+        return sendMessageToPhone(context, SyncPaths.SYNC_REQUEST_PATH, byteArrayOf())
+    }
+
+    suspend fun sendAlarmAction(
+        context: Context,
+        alarmId: String,
+        action: AlarmAction,
+        maxAttempts: Int = 3,
+    ): Boolean {
+        val payload = AlarmActionCommand(
+            alarmId = alarmId,
+            action = action,
+            sentAtMs = System.currentTimeMillis(),
+        ).toByteArray()
+
+        repeat(maxAttempts) { attempt ->
+            if (sendMessageToPhone(context, SyncPaths.ALARM_ACTION_PATH, payload)) {
+                return true
+            }
+            if (attempt < maxAttempts - 1) {
+                delay(500L)
+            }
+        }
+        return false
+    }
+
+    private suspend fun sendMessageToPhone(
+        context: Context,
+        path: String,
+        payload: ByteArray,
+    ): Boolean {
         return try {
-            val capabilityInfo = Wearable.getCapabilityClient(context)
-                .getCapability(SyncPaths.CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE)
-                .await()
-            if (capabilityInfo.nodes.isEmpty()) {
-                Log.d(TAG, "No reachable phone nodes for sync request")
+            val capabilityNodes = try {
+                Wearable.getCapabilityClient(context)
+                    .getCapability(SyncPaths.CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE)
+                    .await()
+                    .nodes
+                    .map { it.id }
+            } catch (e: Exception) {
+                Log.w(TAG, "Capability lookup failed for $path: ${e.message}")
+                emptyList()
+            }
+
+            val targetNodeIds = capabilityNodes.ifEmpty {
+                Wearable.getNodeClient(context).connectedNodes.await().map { it.id }
+            }
+
+            if (targetNodeIds.isEmpty()) {
+                Log.d(TAG, "No reachable phone nodes for $path")
                 return false
             }
+
             val messageClient = Wearable.getMessageClient(context)
-            for (node in capabilityInfo.nodes) {
-                messageClient.sendMessage(node.id, SyncPaths.SYNC_REQUEST_PATH, byteArrayOf()).await()
+            var sentAny = false
+            for (nodeId in targetNodeIds) {
+                try {
+                    messageClient.sendMessage(nodeId, path, payload).await()
+                    sentAny = true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed sending $path to phone node=$nodeId: ${e.message}")
+                }
             }
-            true
+            sentAny
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to request sync from phone", e)
+            Log.e(TAG, "Failed sending $path to phone", e)
             false
         }
     }

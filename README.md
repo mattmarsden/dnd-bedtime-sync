@@ -14,6 +14,7 @@ Official DND and Bedtime Mode sync remains largely siloed to same-brand pairings
 - **Trigger Bedtime on DND Fallback:** Optionally activate watch Bedtime Mode whenever phone DND turns on—ideal for Android 15/16+ **Modes** (where legacy Digital Wellbeing notifications may no longer fire) or phones without Digital Wellbeing.
 - **Offline Catch-Up & Battery Friendly:** Uses persistent `DataClient` state sync so missed changes catch up on reconnect, and keeps the watch radio quiet when watch-to-phone sync is disabled.
 - **Live Status Hero Cards:** Both Phone and Watch apps display the paired device name, live connection & last-synced timestamp, a one-tap manual re-sync button, and read-only DND/Bedtime mode status.
+- **Phone → Watch Alarm Sync (Opt-In):** Syncs your phone's next scheduled alarm to the watch (Watch App, **Next Phone Alarm** Watch Face Complication, and silent system `AlarmManager` mirror) and mirrors ringing alarms from any clock app with a Pixel-style horizontal swipe UI (**Swipe Left → Snooze**, **Swipe Right → Dismiss**).
 - **Optional Haptic Feedback:** Single subtle vibration click on the watch when synced state updates.
 
 Credits to [@rhaeus](https://github.com/rhaeus), [@DreadedLama](https://github.com/DreadedLama), [@Silleellie](https://github.com/Silleellie), and [@Turtlepaw](https://github.com/Turtlepaw) for the original project and Compose modernization.
@@ -70,7 +71,11 @@ Wear OS does not provide a system settings screen for DND listener access or `WR
    ```bash
    adb shell pm grant it.silleellie.dndsync android.permission.WRITE_SECURE_SETTINGS
    ```
-5. Open **DND Sync** on your watch and confirm **DND Access** and **Bedtime (Secure)** both show **Granted** (and your phone appears in the Hero Status Card).
+5. *(Optional, for Alarm Sync on Wear OS 5 / Android 14+)* Grant **Full-Screen Alarms** if not already allowed via the watch app's Setup Status chip:
+   ```bash
+   adb shell appops set it.silleellie.dndsync USE_FULL_SCREEN_INTENT allow
+   ```
+6. Open **DND Sync** on your watch and confirm **DND Access** and **Bedtime (Secure)** both show **Granted** (and your phone appears in the Hero Status Card). If you enable Alarm Sync, also tap **Notifications** in the watch app to grant watch notification access.
 
 > [!IMPORTANT]
 > Turn **ADB debugging** and **Debug over Wi-Fi** back off on your watch when finished to avoid unnecessary battery drain.
@@ -85,15 +90,18 @@ All sync preferences are managed in the **Phone** app and automatically replicat
 - **Sync DND to watch:** Mirrors phone Do Not Disturb changes to your watch.
 - **Sync Bedtime mode:** Syncs Bedtime Mode when detected via Digital Wellbeing / Modes notifications.
 - **Trigger Bedtime on DND:** Toggles watch Bedtime Mode whenever phone DND turns on/off (recommended fallback on Android 15/16+ Pixel Modes or devices without Digital Wellbeing).
+- **Sync alarms to watch (Off by default):** Syncs your phone's next scheduled alarm to the Watch App, the **Next Phone Alarm** Watch Face Complication, and a silent watch `AlarmManager` mirror. When any clock app rings on your phone, the watch wakes with Pixel-style swipe controls to **Snooze** (left) or **Dismiss** (right) the phone's alarm.
 
 ### Watch → Phone
 - **Sync watch DND to phone:** Enables 2-way DND sync so DND changes on your watch update your phone. When disabled, the watch stays silent to conserve battery.
 
 ### Feedback
 - **Vibrate watch on sync:** Triggers a single subtle haptic click on the watch when synced state changes.
+- **Vibrate watch on alarm (On by default when Alarm Sync is enabled):** Buzzes the watch wrist using `USAGE_ALARM` haptics (bypasses DND & Bedtime Mode).
+- **Play alarm sound on watch (Off by default):** Optionally plays an alarm tone on the watch speaker in addition to vibration.
 
 ### Watch App
-- Displays the paired phone name, connection & last-synced status, one-tap manual re-sync button, read-only DND/Bedtime state, and live permission badges. Tapping a denied permission chip opens this setup guide on your phone via Android's `RemoteActivityHelper`.
+- Displays the paired phone name, connection & last-synced status, one-tap manual re-sync button, read-only DND/Bedtime state, synced Next Alarm card (when Alarm Sync is enabled), and live permission badges. Tapping a denied ADB permission chip opens this setup guide on your phone via Android's `RemoteActivityHelper`.
 
 ---
 
