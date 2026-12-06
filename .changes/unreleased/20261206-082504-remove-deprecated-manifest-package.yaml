@@ -1,3 +1,0 @@
-kind: Fixed
-body: Removed deprecated `package` attributes from mobile and Wear OS `AndroidManifest.xml` files to eliminate Android Gradle Plugin manifest warnings.
-time: 2026-12-06T08:25:04Z

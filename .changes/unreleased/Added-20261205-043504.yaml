@@ -1,3 +1,0 @@
-kind: Added
-body: '**Silent Watch `AlarmManager` Mirror:** Mirrors the phone''s next alarm time into the watch''s system `AlarmManager.setAlarmClock()` via a silent no-op receiver with reboot restoration (`WatchBootReceiver`)—populating system alarm APIs for Watch Face Format faces and waking the watch from Deep Doze right at alarm time without phantom rings.'
-time: 2026-12-05T04:35:04.000000000-08:00
