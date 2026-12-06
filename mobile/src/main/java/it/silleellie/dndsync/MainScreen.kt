@@ -3,6 +3,7 @@ package it.silleellie.dndsync
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -209,12 +210,6 @@ fun MainScreen(context: Context) {
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 20.dp),
             ) {
-                val nextAlarmText = if (alarmSync && nextAlarmTriggerAtMs > System.currentTimeMillis()) {
-                    val base = SyncStatusFormatter.formatNextAlarm(nextAlarmTriggerAtMs)
-                    if (nextAlarmLabel.isNotBlank()) "$base · $nextAlarmLabel" else base
-                } else {
-                    null
-                }
                 HeroStatusCard(
                     deviceName = pairedWatchName,
                     isConnected = connectivityState,
@@ -222,9 +217,15 @@ fun MainScreen(context: Context) {
                     lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
                     dndActive = liveDndActive,
                     bedtimeActive = liveBedtimeActive,
-                    nextAlarmText = nextAlarmText,
                     onSyncClick = { viewModel.syncNow() },
                 )
+
+                if (alarmSync) {
+                    PhoneNextAlarmCard(
+                        triggerAtMs = nextAlarmTriggerAtMs,
+                        label = nextAlarmLabel,
+                    )
+                }
 
                 if (!permissionsGranted) {
                     PermissionWarningBanner(
@@ -428,7 +429,6 @@ private fun HeroStatusCard(
     lastSyncedText: String,
     dndActive: Boolean,
     bedtimeActive: Boolean,
-    nextAlarmText: String?,
     onSyncClick: () -> Unit,
 ) {
     val containerColor = if (isConnected) {
@@ -543,35 +543,104 @@ private fun HeroStatusCard(
                     contentColor = contentColor,
                 )
             }
+        }
+    }
+}
 
-            if (nextAlarmText != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = contentColor.copy(alpha = 0.16f))
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Alarm,
-                        contentDescription = null,
-                        tint = contentColor.copy(alpha = 0.85f),
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+@Composable
+private fun PhoneNextAlarmCard(
+    triggerAtMs: Long,
+    label: String,
+) {
+    val nowMs = System.currentTimeMillis()
+    val hasUpcoming = triggerAtMs > nowMs
+    val primaryText = if (hasUpcoming) {
+        stringResource(R.string.next_alarm_title, SyncStatusFormatter.formatNextAlarmShort(triggerAtMs, nowMs))
+    } else {
+        stringResource(R.string.next_alarm_none)
+    }
+    val secondaryText = if (hasUpcoming) {
+        val dayAndTime = SyncStatusFormatter.formatNextAlarm(triggerAtMs, nowMs)
+        val dayPrefix = dayAndTime.substringBefore(" · ", "")
+        when {
+            dayPrefix.isNotBlank() && label.isNotBlank() -> "$dayPrefix · $label"
+            label.isNotBlank() -> label
+            dayPrefix.isNotBlank() -> dayPrefix
+            else -> ""
+        }
+    } else {
+        ""
+    }
+
+    val accent = MaterialTheme.colorScheme.primary
+    val borderColor = if (hasUpcoming) {
+        accent.copy(alpha = 0.28f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = if (hasUpcoming) 0.16f else 0.08f)),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Alarm,
+                    contentDescription = null,
+                    tint = if (hasUpcoming) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = primaryText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (secondaryText.isNotEmpty()) {
                     Text(
-                        text = "${stringResource(R.string.mode_alarm_label)}: ",
+                        text = secondaryText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = contentColor.copy(alpha = 0.8f),
-                    )
-                    Text(
-                        text = nextAlarmText,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentColor,
+                        color = accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (hasUpcoming) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.next_alarm_synced),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = accent,
                     )
                 }
             }

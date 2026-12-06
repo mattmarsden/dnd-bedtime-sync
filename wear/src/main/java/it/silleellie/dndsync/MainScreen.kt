@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,6 +85,7 @@ private val GrantedSecondary = Color(0xFFB8DEC4)
 private val DeniedTint = Color(0xFFFFB4AB)
 private val DeniedSecondary = Color(0xFFF5B8B0)
 private val StatusChipBackground = Color(0xFF1F2228)
+private val AlarmAccentBlue = Color(0xFFA8C7FA)
 
 @OptIn(ExperimentalHorologistApi::class)
 @Composable
@@ -194,17 +196,6 @@ fun MainScreen(context: Context) {
             )
         }
         item {
-            val nowMs = System.currentTimeMillis()
-            val nextAlarmText = if (alarmSyncEnabled && nextAlarmTriggerAtMs > nowMs) {
-                val base = SyncStatusFormatter.formatNextAlarmShort(nextAlarmTriggerAtMs, nowMs)
-                if (nextAlarmLabel.isNotBlank()) {
-                    "$base · $nextAlarmLabel"
-                } else {
-                    SyncStatusFormatter.formatNextAlarm(nextAlarmTriggerAtMs, nowMs)
-                }
-            } else {
-                null
-            }
             WatchHeroStatusCard(
                 phoneName = pairedPhoneName,
                 isConnected = isConnected,
@@ -212,7 +203,6 @@ fun MainScreen(context: Context) {
                 lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
                 dndActive = liveDndActive,
                 bedtimeActive = liveBedtimeActive,
-                nextAlarmText = nextAlarmText,
                 onSyncClick = {
                     coroutineScope.launch {
                         isSyncing = true
@@ -225,6 +215,14 @@ fun MainScreen(context: Context) {
                     }
                 },
             )
+        }
+        if (alarmSyncEnabled) {
+            item {
+                WatchNextAlarmCard(
+                    triggerAtMs = nextAlarmTriggerAtMs,
+                    label = nextAlarmLabel,
+                )
+            }
         }
         item {
             Text(
@@ -312,7 +310,6 @@ private fun WatchHeroStatusCard(
     lastSyncedText: String,
     dndActive: Boolean,
     bedtimeActive: Boolean,
-    nextAlarmText: String?,
     onSyncClick: () -> Unit,
 ) {
     val containerColor = if (isConnected) ConnectedContainer else OfflineContainer
@@ -424,38 +421,6 @@ private fun WatchHeroStatusCard(
                 contentColor = contentColor,
             )
         }
-
-        if (nextAlarmText != null) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(contentColor.copy(alpha = 0.18f)),
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.alarm),
-                    contentDescription = null,
-                    tint = contentColor.copy(alpha = 0.85f),
-                    modifier = Modifier.size(12.dp),
-                )
-                Spacer(modifier = Modifier.size(4.dp))
-                Text(
-                    text = nextAlarmText,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -489,6 +454,81 @@ private fun WatchModeReadout(
             color = contentColor,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun WatchNextAlarmCard(
+    triggerAtMs: Long,
+    label: String,
+) {
+    val nowMs = System.currentTimeMillis()
+    val hasUpcoming = triggerAtMs > nowMs
+    val primaryText = if (hasUpcoming) {
+        stringResource(R.string.next_alarm_title, SyncStatusFormatter.formatNextAlarmShort(triggerAtMs, nowMs))
+    } else {
+        stringResource(R.string.next_alarm_none)
+    }
+    val secondaryText = if (hasUpcoming) {
+        val dayAndTime = SyncStatusFormatter.formatNextAlarm(triggerAtMs, nowMs)
+        val dayPrefix = dayAndTime.substringBefore(" · ", "")
+        when {
+            dayPrefix.isNotBlank() && label.isNotBlank() -> "$dayPrefix · $label"
+            label.isNotBlank() -> label
+            dayPrefix.isNotBlank() -> dayPrefix
+            else -> ""
+        }
+    } else {
+        ""
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(StatusChipBackground)
+            .border(
+                width = 1.dp,
+                color = if (hasUpcoming) AlarmAccentBlue.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(50),
+            )
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(AlarmAccentBlue.copy(alpha = if (hasUpcoming) 0.18f else 0.08f)),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.alarm),
+                contentDescription = null,
+                tint = if (hasUpcoming) AlarmAccentBlue else Color(0xFF9AA0A6),
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = primaryText,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (secondaryText.isNotEmpty()) {
+                Text(
+                    text = secondaryText,
+                    color = AlarmAccentBlue,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
