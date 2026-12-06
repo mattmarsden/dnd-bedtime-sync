@@ -73,6 +73,27 @@ import it.silleellie.dndsync.shared.sync.SyncPaths
 import it.silleellie.dndsync.shared.sync.SyncStatusFormatter
 import java.util.Date
 
+data class MobileUiState(
+    val dndSync: Boolean = true,
+    val dndAsBedtime: Boolean = false,
+    val bedtimeSync: Boolean = true,
+    val watchSync: Boolean = false,
+    val watchVibrate: Boolean = true,
+    val alarmSync: Boolean = false,
+    val watchAlarmVibrate: Boolean = true,
+    val watchAlarmSound: Boolean = false,
+    val nextAlarmTimeText: String? = null,
+    val nextAlarmSubtitle: String = "",
+    val permissionsGranted: Boolean = true,
+    val connectivityState: Boolean = true,
+    val pairedWatchName: String = "Wear OS Watch",
+    val isSyncing: Boolean = false,
+    val lastSyncedText: String = "Synced just now",
+    val liveDndActive: Boolean = false,
+    val liveBedtimeActive: Boolean = false,
+    val versionName: String = BuildConfig.VERSION_NAME,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(context: Context) {
@@ -180,19 +201,103 @@ fun MainScreen(context: Context) {
         )
     }
 
+    val systemTimeFormatter: (Long) -> String = { ts ->
+        DateFormat.getTimeFormat(context).format(Date(ts))
+    }
+    val nowMs = System.currentTimeMillis()
+    val hasUpcomingAlarm = nextAlarmTriggerAtMs > nowMs
+    val nextAlarmTimeText = if (hasUpcomingAlarm) {
+        SyncStatusFormatter.formatNextAlarmShort(
+            triggerAtMs = nextAlarmTriggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = systemTimeFormatter,
+        )
+    } else {
+        null
+    }
+    val nextAlarmSubtitle = if (hasUpcomingAlarm) {
+        val dayAndTime = SyncStatusFormatter.formatNextAlarm(
+            triggerAtMs = nextAlarmTriggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = systemTimeFormatter,
+        )
+        val dayPrefix = dayAndTime.substringBefore(" · ", "")
+        when {
+            dayPrefix.isNotBlank() && nextAlarmLabel.isNotBlank() -> "$dayPrefix · $nextAlarmLabel"
+            nextAlarmLabel.isNotBlank() -> nextAlarmLabel
+            dayPrefix.isNotBlank() -> dayPrefix
+            else -> ""
+        }
+    } else {
+        ""
+    }
+
+    MainScreenContent(
+        state = MobileUiState(
+            dndSync = dndSync,
+            dndAsBedtime = dndAsBedtime,
+            bedtimeSync = bedtimeSync,
+            watchSync = watchSync,
+            watchVibrate = watchVibrate,
+            alarmSync = alarmSync,
+            watchAlarmVibrate = watchAlarmVibrate,
+            watchAlarmSound = watchAlarmSound,
+            nextAlarmTimeText = nextAlarmTimeText,
+            nextAlarmSubtitle = nextAlarmSubtitle,
+            permissionsGranted = permissionsGranted,
+            connectivityState = connectivityState,
+            pairedWatchName = pairedWatchName,
+            isSyncing = isSyncing,
+            lastSyncedText = SyncStatusFormatter.formatLastSynced(
+                lastSyncedAtMs = lastSyncedAtMs,
+                timeFormatter = systemTimeFormatter,
+            ),
+            liveDndActive = liveDndActive,
+            liveBedtimeActive = liveBedtimeActive,
+        ),
+        onOpenRepo = {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SyncPaths.REPO_URL)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        },
+        onSyncClick = { viewModel.syncNow() },
+        onOpenPermissionDialog = { isDialogOpen = true },
+        onDndSyncChange = { viewModel.setDndSync(it) },
+        onBedtimeSyncChange = { viewModel.setBedtimeSync(it) },
+        onDndAsBedtimeChange = { viewModel.setDndAsBedtime(it) },
+        onAlarmSyncChange = { viewModel.setAlarmSync(it) },
+        onWatchSyncChange = { viewModel.setWatchSync(it) },
+        onWatchVibrateChange = { viewModel.setWatchVibrate(it) },
+        onWatchAlarmVibrateChange = { viewModel.setWatchAlarmVibrate(it) },
+        onWatchAlarmSoundChange = { viewModel.setWatchAlarmSound(it) },
+        onResetToDefaultsClick = { isResetDialogOpen = true },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreenContent(
+    state: MobileUiState,
+    onOpenRepo: () -> Unit = {},
+    onSyncClick: () -> Unit = {},
+    onOpenPermissionDialog: () -> Unit = {},
+    onDndSyncChange: (Boolean) -> Unit = {},
+    onBedtimeSyncChange: (Boolean) -> Unit = {},
+    onDndAsBedtimeChange: (Boolean) -> Unit = {},
+    onAlarmSyncChange: (Boolean) -> Unit = {},
+    onWatchSyncChange: (Boolean) -> Unit = {},
+    onWatchVibrateChange: (Boolean) -> Unit = {},
+    onWatchAlarmVibrateChange: (Boolean) -> Unit = {},
+    onWatchAlarmSoundChange: (Boolean) -> Unit = {},
+    onResetToDefaultsClick: () -> Unit = {},
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SyncPaths.REPO_URL)).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(intent)
-                        },
-                    ) {
+                    IconButton(onClick = onOpenRepo) {
                         Icon(
                             painterResource(R.drawable.github),
                             tint = MaterialTheme.colorScheme.onSurface,
@@ -212,35 +317,25 @@ fun MainScreen(context: Context) {
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 20.dp),
             ) {
-                val systemTimeFormatter: (Long) -> String = { ts ->
-                    DateFormat.getTimeFormat(context).format(Date(ts))
-                }
-
                 HeroStatusCard(
-                    deviceName = pairedWatchName,
-                    isConnected = connectivityState,
-                    isSyncing = isSyncing,
-                    lastSyncedText = SyncStatusFormatter.formatLastSynced(
-                        lastSyncedAtMs = lastSyncedAtMs,
-                        timeFormatter = systemTimeFormatter,
-                    ),
-                    dndActive = liveDndActive,
-                    bedtimeActive = liveBedtimeActive,
-                    onSyncClick = { viewModel.syncNow() },
+                    deviceName = state.pairedWatchName,
+                    isConnected = state.connectivityState,
+                    isSyncing = state.isSyncing,
+                    lastSyncedText = state.lastSyncedText,
+                    dndActive = state.liveDndActive,
+                    bedtimeActive = state.liveBedtimeActive,
+                    onSyncClick = onSyncClick,
                 )
 
-                if (alarmSync) {
+                if (state.alarmSync) {
                     PhoneNextAlarmCard(
-                        triggerAtMs = nextAlarmTriggerAtMs,
-                        label = nextAlarmLabel,
-                        timeFormatter = systemTimeFormatter,
+                        nextAlarmTimeText = state.nextAlarmTimeText,
+                        nextAlarmSubtitle = state.nextAlarmSubtitle,
                     )
                 }
 
-                if (!permissionsGranted) {
-                    PermissionWarningBanner(
-                        onClick = { isDialogOpen = true },
-                    )
+                if (!state.permissionsGranted) {
+                    PermissionWarningBanner(onClick = onOpenPermissionDialog)
                 }
 
                 // Phone -> Watch
@@ -254,9 +349,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = dndSync,
-                        onCheckedChange = { viewModel.setDndSync(it) },
-                        enabled = permissionsGranted,
+                        checked = state.dndSync,
+                        onCheckedChange = onDndSyncChange,
+                        enabled = state.permissionsGranted,
                     )
                     item(
                         leadingText = R.string.sync_bedtime_title,
@@ -267,9 +362,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = bedtimeSync,
-                        onCheckedChange = { viewModel.setBedtimeSync(it) },
-                        enabled = permissionsGranted,
+                        checked = state.bedtimeSync,
+                        onCheckedChange = onBedtimeSyncChange,
+                        enabled = state.permissionsGranted,
                     )
                     item(
                         leadingText = R.string.sync_dnd_as_bedtime_title,
@@ -280,9 +375,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = dndAsBedtime,
-                        onCheckedChange = { viewModel.setDndAsBedtime(it) },
-                        enabled = dndSync && permissionsGranted,
+                        checked = state.dndAsBedtime,
+                        onCheckedChange = onDndAsBedtimeChange,
+                        enabled = state.dndSync && state.permissionsGranted,
                     )
                     item(
                         leadingText = R.string.sync_alarm_title,
@@ -293,9 +388,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = alarmSync,
-                        onCheckedChange = { viewModel.setAlarmSync(it) },
-                        enabled = permissionsGranted,
+                        checked = state.alarmSync,
+                        onCheckedChange = onAlarmSyncChange,
+                        enabled = state.permissionsGranted,
                     )
                 }
 
@@ -303,7 +398,7 @@ fun MainScreen(context: Context) {
                 ConfigurationGroup(R.string.watch_to_phone_header) {
                     item(
                         leadingText = R.string.watch_sync_dnd_title,
-                        supportingText = if (watchSync) {
+                        supportingText = if (state.watchSync) {
                             R.string.watch_sync_dnd_active_desc
                         } else {
                             R.string.watch_sync_dnd_idle_desc
@@ -314,9 +409,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = watchSync,
-                        onCheckedChange = { viewModel.setWatchSync(it) },
-                        enabled = permissionsGranted,
+                        checked = state.watchSync,
+                        onCheckedChange = onWatchSyncChange,
+                        enabled = state.permissionsGranted,
                     )
                 }
 
@@ -331,8 +426,8 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = watchVibrate,
-                        onCheckedChange = { viewModel.setWatchVibrate(it) },
+                        checked = state.watchVibrate,
+                        onCheckedChange = onWatchVibrateChange,
                         enabled = true,
                     )
                     item(
@@ -344,9 +439,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = watchAlarmVibrate,
-                        onCheckedChange = { viewModel.setWatchAlarmVibrate(it) },
-                        enabled = alarmSync && permissionsGranted,
+                        checked = state.watchAlarmVibrate,
+                        onCheckedChange = onWatchAlarmVibrateChange,
+                        enabled = state.alarmSync && state.permissionsGranted,
                     )
                     item(
                         leadingText = R.string.watch_alarm_sound_title,
@@ -357,16 +452,16 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = watchAlarmSound,
-                        onCheckedChange = { viewModel.setWatchAlarmSound(it) },
-                        enabled = alarmSync && permissionsGranted,
+                        checked = state.watchAlarmSound,
+                        onCheckedChange = onWatchAlarmSoundChange,
+                        enabled = state.alarmSync && state.permissionsGranted,
                     )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 TextButton(
-                    onClick = { isResetDialogOpen = true },
+                    onClick = onResetToDefaultsClick,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 ) {
                     Icon(
@@ -388,7 +483,7 @@ fun MainScreen(context: Context) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val statusTint = if (permissionsGranted) {
+                    val statusTint = if (state.permissionsGranted) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.error
@@ -397,11 +492,11 @@ fun MainScreen(context: Context) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !permissionsGranted) { isDialogOpen = true }
+                            .clickable(enabled = !state.permissionsGranted, onClick = onOpenPermissionDialog)
                             .padding(vertical = 2.dp),
                     ) {
                         Icon(
-                            imageVector = if (permissionsGranted) Icons.Rounded.Check else Icons.Rounded.Warning,
+                            imageVector = if (state.permissionsGranted) Icons.Rounded.Check else Icons.Rounded.Warning,
                             contentDescription = null,
                             tint = statusTint,
                             modifier = Modifier.size(16.dp),
@@ -409,7 +504,7 @@ fun MainScreen(context: Context) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(
-                                if (permissionsGranted) {
+                                if (state.permissionsGranted) {
                                     R.string.footer_permission_active
                                 } else {
                                     R.string.footer_permission_needed
@@ -421,7 +516,7 @@ fun MainScreen(context: Context) {
                     }
 
                     Text(
-                        text = "v${BuildConfig.VERSION_NAME}",
+                        text = "v${state.versionName}",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -559,40 +654,16 @@ private fun HeroStatusCard(
 
 @Composable
 private fun PhoneNextAlarmCard(
-    triggerAtMs: Long,
-    label: String,
-    timeFormatter: (Long) -> String,
+    nextAlarmTimeText: String?,
+    nextAlarmSubtitle: String,
 ) {
-    val nowMs = System.currentTimeMillis()
-    val hasUpcoming = triggerAtMs > nowMs
+    val hasUpcoming = !nextAlarmTimeText.isNullOrBlank()
     val primaryText = if (hasUpcoming) {
-        stringResource(
-            R.string.next_alarm_title,
-            SyncStatusFormatter.formatNextAlarmShort(
-                triggerAtMs = triggerAtMs,
-                nowMs = nowMs,
-                timeFormatter = timeFormatter,
-            ),
-        )
+        stringResource(R.string.next_alarm_title, nextAlarmTimeText!!)
     } else {
         stringResource(R.string.next_alarm_none)
     }
-    val secondaryText = if (hasUpcoming) {
-        val dayAndTime = SyncStatusFormatter.formatNextAlarm(
-            triggerAtMs = triggerAtMs,
-            nowMs = nowMs,
-            timeFormatter = timeFormatter,
-        )
-        val dayPrefix = dayAndTime.substringBefore(" · ", "")
-        when {
-            dayPrefix.isNotBlank() && label.isNotBlank() -> "$dayPrefix · $label"
-            label.isNotBlank() -> label
-            dayPrefix.isNotBlank() -> dayPrefix
-            else -> ""
-        }
-    } else {
-        ""
-    }
+    val secondaryText = if (hasUpcoming) nextAlarmSubtitle else ""
 
     val accent = MaterialTheme.colorScheme.primary
     val borderColor = if (hasUpcoming) {

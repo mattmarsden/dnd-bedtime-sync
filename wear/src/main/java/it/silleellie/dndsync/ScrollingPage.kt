@@ -17,6 +17,8 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
+import androidx.wear.compose.material.TimeSource
+import androidx.wear.compose.material.TimeTextDefaults
 import androidx.wear.compose.material.Vignette
 import androidx.wear.compose.material.VignettePosition
 import com.google.android.horologist.annotations.ExperimentalHorologistApi
@@ -34,6 +36,7 @@ fun Page(
     rotaryMode: ScalingLazyColumnState.RotaryMode = ScalingLazyColumnState.RotaryMode.Scroll,
     startTimeTextLinear: @Composable (() -> Unit)? = null,
     startTimeTextCurved: (CurvedScope.() -> Unit)? = null,
+    timeSource: TimeSource = TimeTextDefaults.timeSource(TimeTextDefaults.timeFormat()),
     content: ScalingLazyListScope.() -> Unit,
 ) {
     val configuration = LocalConfiguration.current
@@ -72,6 +75,7 @@ fun Page(
         timeText = {
             ResponsiveTimeText(
                 modifier = Modifier.scrollAway(columnState),
+                timeSource = timeSource,
                 startCurvedContent = startTimeTextCurved,
                 startLinearContent = startTimeTextLinear,
             )

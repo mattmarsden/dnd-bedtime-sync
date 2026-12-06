@@ -52,7 +52,7 @@ jobs:
             changie batch auto --dry-run > /dev/null
           fi
 
-      - name: Require change fragment for app changes
+      - name: Require change fragment for app, build, or CI changes
         env:
           BASE_REF: ${{ github.base_ref }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
@@ -73,8 +73,8 @@ jobs:
             exit 0
           fi
 
-          if ! grep -qE '^(mobile|wear|common)/' <<< "$CHANGED_FILES"; then
-            echo "No app module files (mobile/, wear/, common/) modified; change fragment is optional."
+          if ! grep -qE '^(mobile|wear|common|gradle|scripts|\.github)/|(^|/)build\.gradle(\.kts)?$|^settings\.gradle(\.kts)?$|^gradle\.properties$' <<< "$CHANGED_FILES"; then
+            echo "No app, build, script, or workflow files modified; change fragment is optional."
             exit 0
           fi
 
@@ -83,6 +83,6 @@ jobs:
             exit 0
           fi
 
-          echo "::error::App code changed (mobile/, wear/, or common/) without a Changie fragment under .changes/unreleased/."
-          echo "Run 'changie new' to record a user-facing changelog entry, or add the 'skip-changelog' label for internal-only changes."
+          echo "::error::App, build, script, or CI files changed without a Changie fragment under .changes/unreleased/."
+          echo "Run 'changie new' (use 'Technical' for internal/build/CI changes), or add the 'skip-changelog' label for trivial edits."
           exit 1

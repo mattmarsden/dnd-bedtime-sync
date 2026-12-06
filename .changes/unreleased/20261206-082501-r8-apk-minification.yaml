@@ -1,0 +1,3 @@
+kind: Changed
+body: '**Smaller Release APKs (R8 & Resource Shrinking):** Enabled `minifyEnabled` and `shrinkResources` for mobile and Wear OS release builds (with `res/raw/keep.xml` preserving Wear capability discovery and stack trace line numbers retained), reducing release APK sizes by ~85%.'
+time: 2026-12-06T08:25:01Z

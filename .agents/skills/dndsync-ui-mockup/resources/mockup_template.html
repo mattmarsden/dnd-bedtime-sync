@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNDSync UI Mockups — Current v3.0.2 vs Proposed v4.0.0</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Simulated Android Material 3 Dynamic Color tokens inside device frames */
+    .m3-theme {
+      transition: background-color 0.2s ease, color 0.2s ease;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .m3-dark-blue {
+      --m3-bg: #111318;
+      --m3-surface-high: #282a2f;
+      --m3-surface-highest: #33353a;
+      --m3-primary: #abc7ff;
+      --m3-on-primary: #0a305f;
+      --m3-primary-container: #284777;
+      --m3-on-primary-container: #d7e3ff;
+      --m3-secondary-container: #3e4759;
+      --m3-on-secondary-container: #dae2f9;
+      --m3-on-surface: #e2e2e9;
+      --m3-on-surface-var: #c4c6d0;
+      --m3-outline: #8e9099;
+      --m3-switch-track-off: #33353a;
+      --m3-switch-thumb-off: #8e9099;
+      --m3-success-bg: #1c3526;
+      --m3-success-fg: #8fd9a8;
+      --m3-error-bg: #4c1d24;
+      --m3-error-fg: #ffb4ab;
+    }
+    .m3-light-blue {
+      --m3-bg: #f9f9ff;
+      --m3-surface-high: #e7e8ee;
+      --m3-surface-highest: #e2e2e9;
+      --m3-primary: #415f91;
+      --m3-on-primary: #ffffff;
+      --m3-primary-container: #d6e3ff;
+      --m3-on-primary-container: #001b3e;
+      --m3-secondary-container: #dae2f9;
+      --m3-on-secondary-container: #131c2b;
+      --m3-on-surface: #191c20;
+      --m3-on-surface-var: #44474e;
+      --m3-outline: #74777f;
+      --m3-switch-track-off: #e0e2ec;
+      --m3-switch-thumb-off: #74777f;
+      --m3-success-bg: #d4f0dc;
+      --m3-success-fg: #14532d;
+      --m3-error-bg: #ffdad6;
+      --m3-error-fg: #93000a;
+    }
+    .m3-dark-sage {
+      --m3-bg: #101411;
+      --m3-surface-high: #262b27;
+      --m3-surface-highest: #313632;
+      --m3-primary: #9fd4a8;
+      --m3-on-primary: #06391b;
+      --m3-primary-container: #205030;
+      --m3-on-primary-container: #bbf0c3;
+      --m3-secondary-container: #3a4b3d;
+      --m3-on-secondary-container: #d3e8d5;
+      --m3-on-surface: #e0e4de;
+      --m3-on-surface-var: #c0c9bf;
+      --m3-outline: #8a938a;
+      --m3-switch-track-off: #313632;
+      --m3-switch-thumb-off: #8a938a;
+      --m3-success-bg: #1c3526;
+      --m3-success-fg: #9fd4a8;
+      --m3-error-bg: #4c1d24;
+      --m3-error-fg: #ffb4ab;
+    }
+
+    /* Material 3 Expressive Switch */
+    .m3-switch {
+      width: 46px;
+      height: 26px;
+      border-radius: 9999px;
+      position: relative;
+      transition: all 0.18s ease;
+      cursor: pointer;
+      flex-shrink: 0;
+      border: 2px solid var(--m3-outline);
+      background: var(--m3-switch-track-off);
+    }
+    .m3-switch[data-checked="true"] {
+      background: var(--m3-primary);
+      border-color: var(--m3-primary);
+    }
+    .m3-switch[data-disabled="true"] {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .m3-switch-thumb {
+      position: absolute;
+      top: 50%;
+      left: 4px;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      transform: translateY(-50%);
+      background: var(--m3-switch-thumb-off);
+      transition: all 0.18s cubic-bezier(0.2, 0, 0, 1);
+    }
+    .m3-switch[data-checked="true"] .m3-switch-thumb {
+      left: 22px;
+      width: 18px;
+      height: 18px;
+      background: var(--m3-on-primary);
+    }
+
+    /* Hide scrollbars cleanly inside simulated screens */
+    .device-scroll::-webkit-scrollbar {
+      width: 0px;
+      height: 0px;
+    }
+    .device-scroll {
+      scrollbar-width: none;
+    }
+
+    /* Simulates Jetpack Compose Modifier.basicMarquee() for long device names */
+    .marquee-wrap {
+      overflow: hidden;
+      white-space: nowrap;
+      mask-image: linear-gradient(to right, black 88%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, black 88%, transparent 100%);
+    }
+    .marquee-track {
+      display: inline-block;
+      padding-right: 28px;
+      animation: compose-marquee 7s ease-in-out infinite;
+    }
+    @keyframes compose-marquee {
+      0%, 22% { transform: translateX(0%); }
+      65%, 82% { transform: translateX(var(--marquee-shift, -38%)); }
+      100% { transform: translateX(0%); }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+    <!-- Top Header & Controls -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight">DNDSync Interactive UI Mockups</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Rendered directly from <code>mobile/MainScreen.kt</code> &amp; <code>wear/MainScreen.kt</code> — toggle between the actual v3.0.2 code and a proposed v4.0.0 UI refresh.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Version Mode Switcher -->
+        <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs">
+          <button id="btn-v3" onclick="setMode('v3')" class="px-3 py-1.5 rounded-md font-medium transition-colors">
+            Actual v3.0.2 (Code)
+          </button>
+          <button id="btn-v4" onclick="setMode('v4')" class="px-3 py-1.5 rounded-md font-medium transition-colors">
+            Proposed v4.0.0 Concept
+          </button>
+        </div>
+
+        <!-- Theme Switcher -->
+        <select id="theme-select" onchange="setTheme(this.value)" class="text-xs rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-2.5 py-1.5">
+          <option value="m3-dark-blue">Material You — Dark Blue</option>
+          <option value="m3-light-blue">Material You — Light Blue</option>
+          <option value="m3-dark-sage">Material You — Dark Sage</option>
+        </select>
+
+        <!-- State Simulators -->
+        <button id="btn-perm" onclick="togglePermissions()" class="text-xs rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)] px-2.5 py-1.5 transition-colors">
+          Perms: <span id="perm-label" class="font-medium">All Granted</span>
+        </button>
+        <button id="btn-conn" onclick="toggleConnection()" class="text-xs rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)] px-2.5 py-1.5 transition-colors">
+          Link: <span id="conn-label" class="font-medium">Connected</span>
+        </button>
+        <button id="btn-sim-dnd" onclick="toggleKey('livePhoneDnd')" class="text-xs rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)] px-2.5 py-1.5 transition-colors">
+          Sim DND: <span id="dnd-label" class="font-medium">Off</span>
+        </button>
+        <button id="btn-sim-bed" onclick="toggleKey('liveBedtime')" class="text-xs rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent)] px-2.5 py-1.5 transition-colors">
+          Sim Bedtime: <span id="bed-label" class="font-medium">Off</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Context Banner -->
+    <div id="mode-banner" class="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-xs leading-relaxed"></div>
+
+    <!-- Main Device Showcase -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- PHONE COLUMN -->
+      <div class="lg:col-span-7 flex flex-col items-center">
+        <div class="text-xs font-medium text-[var(--muted-foreground)] mb-2 flex items-center gap-2">
+          <span>Mobile App</span>
+          <span class="opacity-50">•</span>
+          <span>Google Pixel 11 Pro XL (Simulated)</span>
+        </div>
+
+        <!-- Pixel Phone Frame -->
+        <div class="w-[348px] rounded-[44px] p-[11px] bg-[#1e2024] shadow-2xl border border-[#3a3d45]">
+          <div id="phone-screen" class="m3-theme m3-dark-blue rounded-[34px] overflow-hidden h-[690px] flex flex-col relative" style="background: var(--m3-bg); color: var(--m3-on-surface);">
+            <!-- Android Status Bar + Punch Hole -->
+            <div class="px-6 pt-3 pb-1 flex items-center justify-between text-[11px] font-medium select-none" style="color: var(--m3-on-surface);">
+              <span>9:56</span>
+              <div class="w-4 h-4 rounded-full bg-black border border-[#2a2c32]"></div>
+              <div class="flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11H7v-2h10v2z"/></svg>
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3a4.237 4.237 0 0 0-6 0zm-4-4l2 2a7.074 7.074 0 0 1 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+                <span class="text-[10px]">88%</span>
+              </div>
+            </div>
+
+            <!-- Phone Content (rendered dynamically) -->
+            <div id="phone-content" class="flex-1 overflow-y-auto device-scroll pb-4"></div>
+
+            <!-- Android Gesture Pill -->
+            <div class="py-2 flex justify-center" style="background: var(--m3-bg);">
+              <div class="w-28 h-1 rounded-full opacity-40" style="background: var(--m3-on-surface);"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- WATCH + NOTES COLUMN -->
+      <div class="lg:col-span-5 flex flex-col items-center space-y-5">
+        <div class="flex flex-col items-center">
+          <div class="text-xs font-medium text-[var(--muted-foreground)] mb-2 flex items-center gap-2">
+            <span>Wear OS App</span>
+            <span class="opacity-50">•</span>
+            <span>Galaxy Watch 6 Classic (Simulated)</span>
+          </div>
+
+          <!-- Galaxy Watch 6 Classic Rotating Bezel Frame -->
+          <div class="relative flex items-center justify-center">
+            <!-- Side Hardware Buttons -->
+            <div class="absolute -right-[7px] top-[96px] w-[10px] h-[38px] rounded-r-md bg-gradient-to-b from-[#4d525c] to-[#2b2e35] border border-[#5f6572]"></div>
+            <div class="absolute -right-[7px] bottom-[96px] w-[10px] h-[38px] rounded-r-md bg-gradient-to-b from-[#4d525c] to-[#2b2e35] border border-[#5f6572]"></div>
+
+            <!-- Outer Steel + Notched Bezel -->
+            <div class="w-[312px] h-[312px] rounded-full p-[16px] bg-gradient-to-br from-[#34373e] via-[#1c1e22] to-[#111215] shadow-2xl border-[3px] border-[#4d515c] flex items-center justify-center">
+              <!-- Inner Bezel Ring -->
+              <div class="w-full h-full rounded-full p-[6px] bg-[#0a0b0d] border border-[#2c2f36] relative overflow-hidden">
+                <!-- Circular OLED Display -->
+                <div id="watch-screen" class="w-full h-full rounded-full bg-black text-white relative overflow-hidden flex flex-col items-center" style="font-family: system-ui, -apple-system, Roboto, sans-serif;">
+                  <!-- Curved ResponsiveTimeText -->
+                  <svg class="w-full h-[38px] flex-shrink-0 pointer-events-none z-10" viewBox="0 0 260 44">
+                    <defs>
+                      <path id="timeArc" d="M 55,44 A 118,118 0 0,1 205,44" />
+                    </defs>
+                    <text fill="#e2e2e9" font-size="13.5" font-weight="600" letter-spacing="0.5">
+                      <textPath href="#timeArc" startOffset="50%" text-anchor="middle">9:56</textPath>
+                    </text>
+                  </svg>
+
+                  <!-- Right Edge PositionIndicator Arc -->
+                  <svg class="absolute inset-0 w-full h-full pointer-events-none z-20" viewBox="0 0 264 264">
+                    <path d="M 244,82 A 120,120 0 0,1 244,182" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="3.5" stroke-linecap="round" />
+                    <path id="watch-scroll-thumb" d="M 248,90 A 120,120 0 0,1 251,134" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" />
+                  </svg>
+
+                  <!-- Top/Bottom Vignette -->
+                  <div class="pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-black/80 to-transparent z-10"></div>
+                  <div class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/90 to-transparent z-10"></div>
+
+                  <!-- Scrollable ScalingLazyColumn -->
+                  <div id="watch-content" onscroll="updateWatchThumb()" class="w-full flex-1 overflow-y-auto device-scroll px-5 pb-12 pt-0.5 space-y-1.5 z-0"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="text-[11px] text-[var(--muted-foreground)] mt-2">Scroll inside the watch face to see all chips</p>
+        </div>
+
+        <!-- Diff / Design Notes Card -->
+        <div class="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
+          <h2 id="notes-title" class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]"></h2>
+          <ul id="notes-list" class="space-y-1.5 text-xs text-[var(--foreground)] list-disc pl-4 leading-relaxed"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      mode: 'v4',
+      theme: 'm3-dark-blue',
+      permissionsGranted: true,
+      connected: true,
+      dndSync: true,
+      dndAsBedtime: false,
+      bedtimeSync: true,
+      watchDndSync: false,
+      watchVibrate: true,
+      livePhoneDnd: false,
+      liveBedtime: false,
+      syncingNow: false,
+      lastSynced: 'Synced just now'
+    };
+
+    const icons = {
+      github: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.9 10.9 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>`,
+      dnd: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11H7v-2h10v2z"/></svg>`,
+      dndOff: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5-9h10v2H7z"/></svg>`,
+      rule: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.61.22L2.74 8.87a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.61 3.61 0 0 1 12 15.6z"/></svg>`,
+      bedtime: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/></svg>`,
+      vibrate: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M0 15h2V9H0v6zm3 2h2V7H3v10zm19-8v6h2V9h-2zm-3 8h2V7h-2v10zM16.5 3h-9C6.67 3 6 3.67 6 4.5v15c0 .83.67 1.5 1.5 1.5h9c.83 0 1.5-.67 1.5-1.5v-15c0-.83-.67-1.5-1.5-1.5zM16 19H8V5h8v14z"/></svg>`,
+      bell: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>`,
+      watch: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M20 12c0-2.54-1.19-4.81-3.04-6.27L16 0H8l-.95 5.73C5.19 7.19 4 9.45 4 12s1.19 4.81 3.05 6.27L8 24h8l.96-5.73A7.97 7.97 0 0 0 20 12zM6 12c0-3.31 2.69-6 6-6s6 2.69 6 6-2.69 6-6 6-6-2.69-6-6z"/></svg>`,
+      lock: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2z"/></svg>`,
+      unlock: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5-2.28 0-4.27 1.54-4.84 3.75l1.94.5C9.45 3.92 10.63 3 12 3c1.66 0 3 1.34 3 3v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2z"/></svg>`,
+      phone: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>`,
+      sync: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>`,
+      check: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>`,
+      warn: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>`
+    };
+
+    function m3CardRadius(index, total) {
+      if (total <= 1) return 'rounded-[16px]';
+      if (index === 0) return 'rounded-t-[16px] rounded-b-[6px]';
+      if (index === total - 1) return 'rounded-t-[6px] rounded-b-[16px]';
+      return 'rounded-[6px]';
+    }
+
+    function renderSwitch(key, checked, disabled = false) {
+      return `
+        <button type="button"
+          class="m3-switch"
+          data-checked="${checked}"
+          data-disabled="${disabled}"
+          onclick="${disabled ? '' : `toggleKey('${key}')`}"
+          aria-pressed="${checked}">
+          <span class="m3-switch-thumb"></span>
+        </button>
+      `;
+    }
+
+    function renderConfigGroup(title, items) {
+      return `
+        <div class="mt-2">
+          <div class="px-4 py-1.5 text-[12px] font-medium" style="color: var(--m3-primary);">${title}</div>
+          <div class="px-3 space-y-[3px]">
+            ${items.map((item, idx) => `
+              <div class="${m3CardRadius(idx, items.length)} px-3.5 py-3 flex items-center gap-3.5 ${item.clickable ? 'cursor-pointer active:opacity-80' : ''}"
+                   style="background: var(--m3-surface-high); opacity: ${item.disabled ? 0.55 : 1};"
+                   ${item.onClick ? `onclick="${item.onClick}"` : ''}>
+                <div class="flex-shrink-0" style="color: ${item.iconColor || 'var(--m3-on-surface-var)'};">${item.icon}</div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-[13.5px] font-normal leading-snug" style="color: var(--m3-on-surface);">${item.title}</div>
+                  ${item.subtitle ? `<div class="text-[11.5px] leading-snug mt-0.5" style="color: var(--m3-on-surface-var);">${item.subtitle}</div>` : ''}
+                </div>
+                ${item.trailing || ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPhoneV3() {
+      const p = state.permissionsGranted;
+      const topBar = `
+        <div class="px-4 pt-2 pb-2 flex items-center justify-between">
+          <span class="text-[20px] font-normal tracking-tight" style="color: var(--m3-on-surface);">DND Sync</span>
+          <span class="p-1.5 rounded-full" style="color: var(--m3-on-surface);">${icons.github}</span>
+        </div>
+      `;
+
+      const g1 = renderConfigGroup('Phone preferences', [
+        {
+          icon: icons.dnd,
+          title: 'Sync DND state to watch',
+          disabled: !p,
+          trailing: renderSwitch('dndSync', state.dndSync, !p)
+        },
+        {
+          icon: icons.rule,
+          title: 'Enable Bedtime mode on DND sync',
+          subtitle: 'If enabled, DND changes on the phone will enable/disable Bedtime mode on the watch',
+          disabled: !(state.dndSync && p),
+          trailing: renderSwitch('dndAsBedtime', state.dndAsBedtime, !(state.dndSync && p))
+        },
+        {
+          icon: icons.bedtime,
+          title: 'Sync Bedtime mode to watch',
+          disabled: !p,
+          trailing: renderSwitch('bedtimeSync', state.bedtimeSync, !p)
+        }
+      ]);
+
+      const g2 = renderConfigGroup('Watch preferences', [
+        {
+          icon: icons.dnd,
+          title: 'Sync DND state to phone',
+          disabled: !p,
+          trailing: renderSwitch('watchDndSync', state.watchDndSync, !p)
+        },
+        {
+          icon: icons.vibrate,
+          title: 'Vibrate on sync',
+          subtitle: 'If enabled, 1 small vibration for DND sync, 2 small vibrations for DND and Bedtime sync',
+          trailing: renderSwitch('watchVibrate', state.watchVibrate, false)
+        }
+      ]);
+
+      const g3 = renderConfigGroup('Other', [
+        {
+          icon: icons.bell,
+          title: 'Notification Permission',
+          subtitle: p ? 'Notification access granted' : 'Notification access denied',
+          disabled: p,
+          trailing: renderSwitch('permissionsGranted', p, p)
+        },
+        {
+          icon: icons.watch,
+          title: 'Connectivity State',
+          subtitle: state.connected ? 'Watch Connected' : 'Watch Disconnected',
+          clickable: true,
+          onClick: 'triggerSyncPing()'
+        }
+      ]);
+
+      return topBar + g1 + g2 + g3;
+    }
+
+    function renderPhoneV4() {
+      const p = state.permissionsGranted;
+      const topBar = `
+        <div class="px-4 pt-2 pb-1 flex items-center justify-between">
+          <div>
+            <div class="text-[20px] font-medium tracking-tight leading-tight" style="color: var(--m3-on-surface);">DND Sync</div>
+          </div>
+          <div class="flex items-center gap-1">
+            <span class="p-1.5 rounded-full" style="color: var(--m3-on-surface);">${icons.github}</span>
+          </div>
+        </div>
+      `;
+
+      // New Hero Status Card
+      const hero = `
+        <div class="px-3 mt-2">
+          <div class="rounded-[22px] p-3.5 space-y-2.5" style="background: ${state.connected ? 'var(--m3-primary-container)' : 'var(--m3-error-bg)'}; color: ${state.connected ? 'var(--m3-on-primary-container)' : 'var(--m3-error-fg)'};">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <div class="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0" style="background: rgba(0,0,0,0.16);">
+                  ${icons.watch}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="marquee-wrap text-[13.5px] font-semibold leading-tight">
+                    <span class="marquee-track" style="--marquee-shift: -26%;">Galaxy Watch6 Classic (7A4F)</span>
+                  </div>
+                  <div class="text-[11px] opacity-85 mt-0.5 truncate">${state.syncingNow ? 'Syncing…' : (state.connected ? `Connected • ${state.lastSynced}` : 'Offline • Queued')}</div>
+                </div>
+              </div>
+              <button onclick="triggerSyncPing()" class="p-2 rounded-full flex-shrink-0 transition-transform active:scale-90" style="background: rgba(0,0,0,0.15);" title="Re-sync now">
+                ${icons.sync}
+              </button>
+            </div>
+            <div class="pt-2.5 mt-0.5 flex items-center justify-evenly text-[11.5px] select-none" style="border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);">
+              <div class="flex items-center gap-1.5">
+                <span class="opacity-75 flex items-center"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11H7v-2h10v2z"/></svg></span>
+                <span class="opacity-75">DND</span>
+                <span class="font-semibold">${state.livePhoneDnd ? 'Active' : 'Off'}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="opacity-75 flex items-center"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/></svg></span>
+                <span class="opacity-75">Bedtime</span>
+                <span class="font-semibold">${state.liveBedtime ? 'Active' : 'Off'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Permission Warning Banner (only when missing)
+      const permBanner = !p ? `
+        <div class="px-3 mt-2.5">
+          <div onclick="togglePermissions()" class="cursor-pointer rounded-[16px] p-3 flex items-center gap-3" style="background: var(--m3-error-bg); color: var(--m3-error-fg);">
+            ${icons.warn}
+            <div class="flex-1">
+              <div class="text-[12.5px] font-semibold">Notification Access Required</div>
+              <div class="text-[11px] opacity-90">Tap to grant access so DND &amp; Bedtime changes can sync.</div>
+            </div>
+          </div>
+        </div>
+      ` : '';
+
+      const g1 = renderConfigGroup('Phone → Watch', [
+        {
+          icon: icons.dnd,
+          title: 'Sync DND to watch',
+          subtitle: 'Mirrors phone Do Not Disturb changes to watch',
+          disabled: !p,
+          trailing: renderSwitch('dndSync', state.dndSync, !p)
+        },
+        {
+          icon: icons.bedtime,
+          title: 'Sync Bedtime mode',
+          subtitle: 'Uses Digital Wellbeing / Modes notification',
+          disabled: !p,
+          trailing: renderSwitch('bedtimeSync', state.bedtimeSync, !p)
+        },
+        {
+          icon: icons.rule,
+          title: 'Trigger Bedtime on DND',
+          subtitle: 'Fallback for Android 15/16 Modes or phones without Digital Wellbeing',
+          disabled: !(state.dndSync && p),
+          trailing: renderSwitch('dndAsBedtime', state.dndAsBedtime, !(state.dndSync && p))
+        }
+      ]);
+
+      const g2 = renderConfigGroup('Watch → Phone', [
+        {
+          icon: icons.dnd,
+          title: 'Sync watch DND to phone',
+          subtitle: state.watchDndSync ? '2-way DND sync active' : 'Watch stays quiet to save battery',
+          disabled: !p,
+          trailing: renderSwitch('watchDndSync', state.watchDndSync, !p)
+        }
+      ]);
+
+      const g3 = renderConfigGroup('Feedback', [
+        {
+          icon: icons.vibrate,
+          title: 'Vibrate watch on sync',
+          subtitle: 'Single subtle haptic click when watch state updates',
+          trailing: renderSwitch('watchVibrate', state.watchVibrate, false)
+        }
+      ]);
+
+      const footer = `
+        <div class="px-4 pt-3 pb-1 flex items-center justify-between text-[11px]" style="color: var(--m3-on-surface-var);">
+          <span class="flex items-center gap-1" style="color: ${p ? 'var(--m3-success-fg)' : 'var(--m3-error-fg)'};">
+            ${p ? icons.check : icons.warn}
+            ${p ? 'Notification access active' : 'Permission needed'}
+          </span>
+          <span class="font-mono opacity-75">v4.0.0</span>
+        </div>
+      `;
+
+      return topBar + hero + permBanner + g1 + g2 + g3 + footer;
+    }
+
+    function renderWatchV3() {
+      const p = state.permissionsGranted;
+      const chip = (icon, title, sub) => `
+        <div class="w-full rounded-full bg-[#24262b] px-3.5 py-2.5 flex items-center gap-2.5">
+          <div class="text-[#e2e2e9] flex-shrink-0">${icon}</div>
+          <div class="min-w-0 flex-1">
+            <div class="text-[12px] font-medium text-white leading-tight truncate">${title}</div>
+            <div class="text-[10.5px] text-[#b4b7c0] leading-tight mt-0.5 truncate">${sub}</div>
+          </div>
+        </div>
+      `;
+
+      return `
+        <div class="text-center text-[11px] font-medium text-[#b4b7c0] pt-0.5 pb-1">Permissions</div>
+        ${chip(p ? icons.dnd : icons.dndOff, 'DND Permission', p ? 'Granted' : 'Denied')}
+        ${chip(p ? icons.lock : icons.unlock, 'Secure Settings Permission', p ? 'Granted' : 'Denied')}
+        ${chip(icons.phone, 'Phone', state.connected ? 'Connected' : 'Disconnected')}
+      `;
+    }
+
+    function renderWatchV4() {
+      const p = state.permissionsGranted;
+      const pill = (icon, title, sub, ok, accentBg = '#1f2228') => `
+        <div class="w-full rounded-[24px] px-3.5 py-2.5 flex items-center gap-2.5" style="background: ${accentBg};">
+          <div class="flex-shrink-0" style="color: ${ok ? '#8fd9a8' : '#ffb4ab'};">${icon}</div>
+          <div class="min-w-0 flex-1">
+            <div class="text-[12px] font-medium text-white leading-tight truncate">${title}</div>
+            <div class="text-[10.5px] leading-tight mt-0.5 truncate" style="color: ${ok ? '#b8dec4' : '#f5b8b0'};">${sub}</div>
+          </div>
+        </div>
+      `;
+
+      return `
+        <div class="text-center text-[11px] font-semibold tracking-wide text-[#abc7ff] pb-0.5">DND Sync</div>
+        <!-- Aligned Hero Status Card (1:1 visual symmetry with Phone Hero Card) -->
+        <div class="w-full rounded-[22px] px-3 py-2.5 space-y-2" style="background: ${state.connected ? '#284777' : '#4c1d24'}; color: ${state.connected ? '#d7e3ff' : '#ffb4ab'};">
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <div class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0" style="background: rgba(0,0,0,0.2);">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="marquee-wrap text-[11px] font-semibold leading-tight">
+                  <span class="marquee-track" style="--marquee-shift: -35%;">Google Pixel 11 Pro XL</span>
+                </div>
+                <div class="text-[9.5px] opacity-85 leading-tight mt-0.5 truncate">${state.syncingNow ? 'Syncing…' : (state.connected ? state.lastSynced : 'Offline • Queued')}</div>
+              </div>
+            </div>
+            <button onclick="triggerSyncPing()" class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-90" style="background: rgba(0,0,0,0.2);" title="Re-sync now">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+            </button>
+          </div>
+          <div class="pt-1.5 flex items-center justify-evenly text-[9.5px] select-none" style="border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);">
+            <div class="flex items-center gap-1">
+              <span class="opacity-75 flex items-center"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11H7v-2h10v2z"/></svg></span>
+              <span class="opacity-75">DND</span>
+              <span class="font-semibold">${state.livePhoneDnd ? 'Active' : 'Off'}</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <span class="opacity-75 flex items-center"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/></svg></span>
+              <span class="opacity-75">Bedtime</span>
+              <span class="font-semibold">${state.liveBedtime ? 'Active' : 'Off'}</span>
+            </div>
+          </div>
+        </div>
+        <div class="text-center text-[10px] font-medium text-[#9aa0a6] pt-1">Setup Status</div>
+        ${pill(p ? icons.dnd : icons.dndOff, 'DND Access', p ? 'Granted' : 'Tap for ADB Guide', p)}
+        ${pill(p ? icons.lock : icons.unlock, 'Bedtime (Secure)', p ? 'Granted' : 'Tap for ADB Guide', p)}
+        <div class="text-center text-[10px] font-mono text-[#7c8089] pt-1.5">v4.0.0</div>
+      `;
+    }
+
+    function render() {
+      // Mode buttons
+      const btnV3 = document.getElementById('btn-v3');
+      const btnV4 = document.getElementById('btn-v4');
+      if (state.mode === 'v3') {
+        btnV3.className = 'px-3 py-1.5 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors';
+        btnV4.className = 'px-3 py-1.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors';
+      } else {
+        btnV4.className = 'px-3 py-1.5 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors';
+        btnV3.className = 'px-3 py-1.5 rounded-md font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors';
+      }
+
+      document.getElementById('perm-label').textContent = state.permissionsGranted ? 'All Granted' : 'Denied State';
+      document.getElementById('conn-label').textContent = state.connected ? 'Connected' : 'Offline';
+      document.getElementById('dnd-label').textContent = state.livePhoneDnd ? 'Active' : 'Off';
+      document.getElementById('bed-label').textContent = state.liveBedtime ? 'Active' : 'Off';
+
+      // Apply theme to phone
+      const phoneScreen = document.getElementById('phone-screen');
+      phoneScreen.className = `m3-theme ${state.theme} rounded-[34px] overflow-hidden h-[690px] flex flex-col relative`;
+
+      // Render screens
+      document.getElementById('phone-content').innerHTML = state.mode === 'v3' ? renderPhoneV3() : renderPhoneV4();
+      document.getElementById('watch-content').innerHTML = state.mode === 'v3' ? renderWatchV3() : renderWatchV4();
+
+      // Banner & Notes
+      const banner = document.getElementById('mode-banner');
+      const notesTitle = document.getElementById('notes-title');
+      const notesList = document.getElementById('notes-list');
+
+      if (state.mode === 'v3') {
+        banner.innerHTML = `<strong class="font-semibold">Actual v3.0.2 Code Render:</strong> Notice how different this already is from <code>images/mobile.png</code> in the repo — segmented Material 3 Expressive cards, Dynamic Color, no Power Save toggle, missing subtitles on 3 items, and an extra <em>Phone</em> chip on the watch (with a lock icon instead of a gear).`;
+        notesTitle.textContent = 'Gaps Found in Current v3.0.2 UI';
+        notesList.innerHTML = `
+          <li><strong>No live sync visibility:</strong> Neither screen shows current DND/Bedtime state or when the last sync happened.</li>
+          <li><strong>Commented-out subtitles:</strong> Three main toggles have blank descriptions in <code>MainScreen.kt</code>.</li>
+          <li><strong>Confusing permission switch:</strong> Notification Permission uses a greyed-out <code>Switch</code> once granted instead of a clean status indicator.</li>
+          <li><strong>Wear recomposition bug:</strong> Permission flags use plain <code>var</code> instead of <code>mutableStateOf</code>, so chips fail to update after ADB grants.</li>
+          <li><strong>No version readout:</strong> Users cannot tell whether Phone and Watch APKs are on matching versions.</li>
+        `;
+      } else {
+        banner.innerHTML = `<strong class="font-semibold">Proposed v4.0.0 UI Concept:</strong> Keeps the clean Material 3 Expressive segmented cards, aligns the Phone &amp; Watch Hero Status Cards (with marquee device names and last-synced status), displays DND &amp; Bedtime as a flat read-only status strip on Phone, separates <em>Feedback</em> into its own group, and surfaces <code>v4.0.0</code> on both devices. <em>(Use the simulator buttons above to test states!)</em>`;
+        notesTitle.textContent = 'Proposed v4.0.0 UI Enhancements';
+        notesList.innerHTML = `
+          <li><strong>Aligned Phone &amp; Watch Hero Cards:</strong> Matching colors, circular device badges, <code>basicMarquee</code> long device names, last-synced status, and one-tap re-sync.</li>
+          <li><strong>Non-Interactive Mode Readout (Phone &amp; Watch):</strong> Flat divider + evenly spaced <em>DND / Bedtime</em> status line cleanly communicates read-only live state without looking clickable.</li>
+          <li><strong>Clearer Section Hierarchy:</strong> Separate <em>Phone → Watch</em>, <em>Watch → Phone</em>, and <em>Feedback</em> groups make 1-way vs. 2-way sync and haptic feedback cleanly distinct.</li>
+          <li><strong>Contextual Permission Banner:</strong> Only appears prominently in error tint when Notification Access is missing; collapses to a clean green check in the footer once granted.</li>
+          <li><strong>Unified Version Footer:</strong> Displays <code>v4.0.0</code> on both Phone and Watch so users can verify both APKs match.</li>
+        `;
+      }
+      updateWatchThumb();
+    }
+
+    function setMode(m) {
+      state.mode = m;
+      render();
+    }
+
+    function setTheme(t) {
+      state.theme = t;
+      render();
+    }
+
+    function togglePermissions() {
+      state.permissionsGranted = !state.permissionsGranted;
+      render();
+    }
+
+    function toggleConnection() {
+      state.connected = !state.connected;
+      render();
+    }
+
+    function toggleKey(key) {
+      state[key] = !state[key];
+      if (key === 'livePhoneDnd' || key === 'liveBedtime') {
+        state.lastSynced = 'Synced just now';
+      }
+      render();
+    }
+
+    function triggerSyncPing() {
+      state.syncingNow = true;
+      render();
+      setTimeout(() => {
+        state.syncingNow = false;
+        state.lastSynced = 'Synced at 9:56';
+        render();
+      }, 650);
+    }
+
+    function updateWatchThumb() {
+      const el = document.getElementById('watch-content');
+      const thumb = document.getElementById('watch-scroll-thumb');
+      if (!el || !thumb) return;
+      const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+      const ratio = Math.min(1, Math.max(0, el.scrollTop / maxScroll));
+      const startDeg = -28 + ratio * 24;
+      const endDeg = startDeg + 28;
+      const toXY = (deg) => {
+        const rad = (deg * Math.PI) / 180;
+        return [132 + 120 * Math.cos(rad), 132 + 120 * Math.sin(rad)];
+      };
+      const [x1, y1] = toXY(startDeg);
+      const [x2, y2] = toXY(endDeg);
+      thumb.setAttribute('d', `M ${x1.toFixed(1)},${y1.toFixed(1)} A 120,120 0 0,1 ${x2.toFixed(1)},${y2.toFixed(1)}`);
+    }
+
+    render();
+  </script>
+</body>
+</html>

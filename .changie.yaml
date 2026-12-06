@@ -24,6 +24,8 @@ kinds:
     auto: minor
   - label: Security
     auto: patch
+  - label: Technical
+    auto: patch
 newlines:
   beforeChangelogVersion: 1
   beforeKind: 1

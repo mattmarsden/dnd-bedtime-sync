@@ -60,6 +60,8 @@ import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.TimeSource
+import androidx.wear.compose.material.TimeTextDefaults
 import androidx.wear.remote.interactions.RemoteActivityHelper
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
@@ -88,6 +90,25 @@ private val DeniedTint = Color(0xFFFFB4AB)
 private val DeniedSecondary = Color(0xFFF5B8B0)
 private val StatusChipBackground = Color(0xFF1F2228)
 private val AlarmAccentBlue = Color(0xFFA8C7FA)
+
+data class WatchUiState(
+    val phoneName: String = "Paired Phone",
+    val isConnected: Boolean = true,
+    val isSyncing: Boolean = false,
+    val lastSyncedText: String = "Synced just now",
+    val liveDndActive: Boolean = false,
+    val liveBedtimeActive: Boolean = false,
+    val alarmSyncEnabled: Boolean = false,
+    val nextAlarmTimeText: String? = null,
+    val nextAlarmSubtitle: String = "",
+    val dndPermissionGranted: Boolean = true,
+    val secureSettingsPermissionGranted: Boolean = true,
+    val showNotificationsPermission: Boolean = false,
+    val notificationsPermissionGranted: Boolean = true,
+    val showFullScreenIntentPermission: Boolean = false,
+    val fullScreenIntentGranted: Boolean = true,
+    val versionName: String = BuildConfig.VERSION_NAME,
+)
 
 @OptIn(ExperimentalHorologistApi::class)
 @Composable
@@ -191,8 +212,105 @@ fun MainScreen(context: Context) {
     val systemTimeFormatter: (Long) -> String = { ts ->
         DateFormat.getTimeFormat(context).format(Date(ts))
     }
+    val nowMs = System.currentTimeMillis()
+    val hasUpcomingAlarm = nextAlarmTriggerAtMs > nowMs
+    val nextAlarmTimeText = if (hasUpcomingAlarm) {
+        SyncStatusFormatter.formatNextAlarmShort(
+            triggerAtMs = nextAlarmTriggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = systemTimeFormatter,
+        )
+    } else {
+        null
+    }
+    val nextAlarmSubtitle = if (hasUpcomingAlarm) {
+        val dayAndTime = SyncStatusFormatter.formatNextAlarm(
+            triggerAtMs = nextAlarmTriggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = systemTimeFormatter,
+        )
+        val dayPrefix = dayAndTime.substringBefore(" · ", "")
+        when {
+            dayPrefix.isNotBlank() && nextAlarmLabel.isNotBlank() -> "$dayPrefix · $nextAlarmLabel"
+            nextAlarmLabel.isNotBlank() -> nextAlarmLabel
+            dayPrefix.isNotBlank() -> dayPrefix
+            else -> ""
+        }
+    } else {
+        ""
+    }
 
-    Page {
+    WatchMainScreenContent(
+        state = WatchUiState(
+            phoneName = pairedPhoneName,
+            isConnected = isConnected,
+            isSyncing = isSyncing,
+            lastSyncedText = SyncStatusFormatter.formatLastSynced(
+                lastSyncedAtMs = lastSyncedAtMs,
+                timeFormatter = systemTimeFormatter,
+            ),
+            liveDndActive = liveDndActive,
+            liveBedtimeActive = liveBedtimeActive,
+            alarmSyncEnabled = alarmSyncEnabled,
+            nextAlarmTimeText = nextAlarmTimeText,
+            nextAlarmSubtitle = nextAlarmSubtitle,
+            dndPermissionGranted = dndPermissionGranted,
+            secureSettingsPermissionGranted = secureSettingsPermissionGranted,
+            showNotificationsPermission = alarmSyncEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+            notificationsPermissionGranted = notificationsPermissionGranted,
+            showFullScreenIntentPermission = alarmSyncEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            fullScreenIntentGranted = fullScreenIntentGranted,
+        ),
+        onSyncClick = {
+            coroutineScope.launch {
+                isSyncing = true
+                try {
+                    WatchSyncClient.requestPhoneSync(context)
+                    refreshLocalStatus()
+                } finally {
+                    isSyncing = false
+                }
+            }
+        },
+        onDndPermissionClick = {
+            refreshLocalStatus()
+            if (!dndPermissionGranted) {
+                openSetupGuideOnPhone(coroutineScope, context)
+            }
+        },
+        onSecureSettingsPermissionClick = {
+            refreshLocalStatus()
+            if (!secureSettingsPermissionGranted) {
+                openSetupGuideOnPhone(coroutineScope, context)
+            }
+        },
+        onNotificationsPermissionClick = {
+            refreshLocalStatus()
+            if (!notificationsPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        onFullScreenIntentPermissionClick = {
+            refreshLocalStatus()
+            if (!fullScreenIntentGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                openFullScreenIntentSettings(coroutineScope, context)
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalHorologistApi::class)
+@Composable
+fun WatchMainScreenContent(
+    state: WatchUiState,
+    timeSource: TimeSource = TimeTextDefaults.timeSource(TimeTextDefaults.timeFormat()),
+    onSyncClick: () -> Unit = {},
+    onDndPermissionClick: () -> Unit = {},
+    onSecureSettingsPermissionClick: () -> Unit = {},
+    onNotificationsPermissionClick: () -> Unit = {},
+    onFullScreenIntentPermissionClick: () -> Unit = {},
+) {
+    Page(timeSource = timeSource) {
         item {
             Text(
                 text = stringResource(R.string.app_title_short),
@@ -203,34 +321,20 @@ fun MainScreen(context: Context) {
         }
         item {
             WatchHeroStatusCard(
-                phoneName = pairedPhoneName,
-                isConnected = isConnected,
-                isSyncing = isSyncing,
-                lastSyncedText = SyncStatusFormatter.formatLastSynced(
-                    lastSyncedAtMs = lastSyncedAtMs,
-                    timeFormatter = systemTimeFormatter,
-                ),
-                dndActive = liveDndActive,
-                bedtimeActive = liveBedtimeActive,
-                onSyncClick = {
-                    coroutineScope.launch {
-                        isSyncing = true
-                        try {
-                            WatchSyncClient.requestPhoneSync(context)
-                            refreshLocalStatus()
-                        } finally {
-                            isSyncing = false
-                        }
-                    }
-                },
+                phoneName = state.phoneName,
+                isConnected = state.isConnected,
+                isSyncing = state.isSyncing,
+                lastSyncedText = state.lastSyncedText,
+                dndActive = state.liveDndActive,
+                bedtimeActive = state.liveBedtimeActive,
+                onSyncClick = onSyncClick,
             )
         }
-        if (alarmSyncEnabled) {
+        if (state.alarmSyncEnabled) {
             item {
                 WatchNextAlarmCard(
-                    triggerAtMs = nextAlarmTriggerAtMs,
-                    label = nextAlarmLabel,
-                    timeFormatter = systemTimeFormatter,
+                    nextAlarmTimeText = state.nextAlarmTimeText,
+                    nextAlarmSubtitle = state.nextAlarmSubtitle,
                 )
             }
         }
@@ -245,64 +349,44 @@ fun MainScreen(context: Context) {
         item {
             PermissionChip(
                 title = stringResource(R.string.dnd_permission_title),
-                granted = dndPermissionGranted,
-                iconRes = if (dndPermissionGranted) R.drawable.do_not_disturb_on else R.drawable.do_not_disturb_off,
-                onClick = {
-                    refreshLocalStatus()
-                    if (!dndPermissionGranted) {
-                        openSetupGuideOnPhone(coroutineScope, context)
-                    }
-                },
+                granted = state.dndPermissionGranted,
+                iconRes = if (state.dndPermissionGranted) R.drawable.do_not_disturb_on else R.drawable.do_not_disturb_off,
+                onClick = onDndPermissionClick,
             )
         }
         item {
             PermissionChip(
                 title = stringResource(R.string.secure_settings_permission_title),
-                granted = secureSettingsPermissionGranted,
-                iconRes = if (secureSettingsPermissionGranted) R.drawable.lock else R.drawable.no_encryption,
-                onClick = {
-                    refreshLocalStatus()
-                    if (!secureSettingsPermissionGranted) {
-                        openSetupGuideOnPhone(coroutineScope, context)
-                    }
-                },
+                granted = state.secureSettingsPermissionGranted,
+                iconRes = if (state.secureSettingsPermissionGranted) R.drawable.lock else R.drawable.no_encryption,
+                onClick = onSecureSettingsPermissionClick,
             )
         }
-        if (alarmSyncEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (state.showNotificationsPermission) {
             item {
                 PermissionChip(
                     title = stringResource(R.string.notifications_permission_title),
-                    granted = notificationsPermissionGranted,
+                    granted = state.notificationsPermissionGranted,
                     deniedSubtitleRes = R.string.tap_to_grant,
                     iconRes = R.drawable.notifications_active,
-                    onClick = {
-                        refreshLocalStatus()
-                        if (!notificationsPermissionGranted) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
+                    onClick = onNotificationsPermissionClick,
                 )
             }
         }
-        if (alarmSyncEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (state.showFullScreenIntentPermission) {
             item {
                 PermissionChip(
                     title = stringResource(R.string.fsi_permission_title),
-                    granted = fullScreenIntentGranted,
+                    granted = state.fullScreenIntentGranted,
                     deniedSubtitleRes = R.string.tap_to_grant,
                     iconRes = R.drawable.alarm,
-                    onClick = {
-                        refreshLocalStatus()
-                        if (!fullScreenIntentGranted) {
-                            openFullScreenIntentSettings(coroutineScope, context)
-                        }
-                    },
+                    onClick = onFullScreenIntentPermissionClick,
                 )
             }
         }
         item {
             Text(
-                text = "v${BuildConfig.VERSION_NAME}",
+                text = "v${state.versionName}",
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 color = Color(0xFF7C8089),
@@ -469,40 +553,16 @@ private fun WatchModeReadout(
 
 @Composable
 private fun WatchNextAlarmCard(
-    triggerAtMs: Long,
-    label: String,
-    timeFormatter: (Long) -> String,
+    nextAlarmTimeText: String?,
+    nextAlarmSubtitle: String,
 ) {
-    val nowMs = System.currentTimeMillis()
-    val hasUpcoming = triggerAtMs > nowMs
+    val hasUpcoming = !nextAlarmTimeText.isNullOrBlank()
     val primaryText = if (hasUpcoming) {
-        stringResource(
-            R.string.next_alarm_title,
-            SyncStatusFormatter.formatNextAlarmShort(
-                triggerAtMs = triggerAtMs,
-                nowMs = nowMs,
-                timeFormatter = timeFormatter,
-            ),
-        )
+        stringResource(R.string.next_alarm_title, nextAlarmTimeText!!)
     } else {
         stringResource(R.string.next_alarm_none)
     }
-    val secondaryText = if (hasUpcoming) {
-        val dayAndTime = SyncStatusFormatter.formatNextAlarm(
-            triggerAtMs = triggerAtMs,
-            nowMs = nowMs,
-            timeFormatter = timeFormatter,
-        )
-        val dayPrefix = dayAndTime.substringBefore(" · ", "")
-        when {
-            dayPrefix.isNotBlank() && label.isNotBlank() -> "$dayPrefix · $label"
-            label.isNotBlank() -> label
-            dayPrefix.isNotBlank() -> dayPrefix
-            else -> ""
-        }
-    } else {
-        ""
-    }
+    val secondaryText = if (hasUpcoming) nextAlarmSubtitle else ""
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
