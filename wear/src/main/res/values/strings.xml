@@ -36,6 +36,7 @@
     <string name="alarm_default_label">Alarm</string>
     <string name="alarm_action_snooze">Snooze</string>
     <string name="alarm_action_dismiss">Dismiss</string>
+    <string name="alarm_hint_both">Snooze · Dismiss</string>
     <string name="alarm_swipe_hint">Swipe</string>
     <string name="alarm_slide_snooze">Slide left to Snooze</string>
     <string name="alarm_release_snooze">Release to Snooze</string>

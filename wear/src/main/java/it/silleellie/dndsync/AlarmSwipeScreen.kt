@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -43,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -62,6 +62,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -159,13 +160,21 @@ private fun RingingContent(
         label = "bell_wobble",
     )
 
-    val ambientColor = when {
-        dragRatio < -0.1f -> PixelAccentBlue
-        dragRatio > 0.1f -> PixelDismissCoral
-        else -> PixelAccentBlue
-    }
+    val ambientColor = if (dragRatio > 0.1f) PixelDismissCoral else PixelAccentBlue
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // Adapt spacing & control sizing cleanly between compact (~192dp Watch6 40mm)
+        // and larger (~226dp Watch 6 Classic 47mm) circular displays so the swipe pill
+        // sits comfortably in the wide equatorial chord without clipping the bezel.
+        val isCompact = maxWidth < 210.dp
+        val verticalPad = if (isCompact) 14.dp else 18.dp
+        val horizontalPad = if (isCompact) 14.dp else 18.dp
+        val clockSize = if (isCompact) 34.sp else 39.sp
+        val pillHeight = if (isCompact) 44.dp else 48.dp
+        val thumbSize = if (isCompact) 36.dp else 40.dp
+        val targetSize = if (isCompact) 28.dp else 32.dp
+        val labelMaxWidth = if (isCompact) 104.dp else 128.dp
+
         // Subtle AMOLED-friendly pulsing radial ambient glow behind the clock
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
@@ -184,26 +193,25 @@ private fun RingingContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = horizontalPad, vertical = verticalPad),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Top: Animated ringing bell chip + alarm label
+            // Top: Pill-style animated ringing bell + alarm label
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .padding(top = 4.dp)
                     .clip(RoundedCornerShape(50))
                     .background(PixelAccentBlue.copy(alpha = 0.16f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.notifications_active),
                     contentDescription = null,
                     tint = PixelAccentBlue,
                     modifier = Modifier
-                        .size(13.dp)
+                        .size(12.dp)
                         .rotate(bellRotation),
                 )
                 Text(
@@ -213,99 +221,74 @@ private fun RingingContent(
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = labelMaxWidth),
                 )
             }
 
-            // Middle: Large Pixel-style tabular time + dynamic drag feedback prompt
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            // Upper-Middle: Crisp Pixel-style tabular clock readout (decluttered)
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.Center,
             ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = timeParts.first,
-                        color = Color.White,
-                        style = TextStyle(
-                            fontSize = 42.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                            letterSpacing = (-1).sp,
-                        ),
-                        maxLines = 1,
-                    )
-                    if (timeParts.second.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = timeParts.second,
-                            color = PixelAccentBlue,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                }
-
-                val statusText = when {
-                    dragRatio <= -COMMIT_THRESHOLD -> stringResource(R.string.alarm_release_snooze)
-                    dragRatio < -0.1f -> stringResource(R.string.alarm_slide_snooze)
-                    dragRatio >= COMMIT_THRESHOLD -> stringResource(R.string.alarm_release_dismiss)
-                    dragRatio > 0.1f -> stringResource(R.string.alarm_slide_dismiss)
-                    else -> "${state.phoneName} · ${stringResource(R.string.alarm_swipe_hint)}"
-                }
-                val statusColor = when {
-                    dragRatio < -0.1f -> PixelAccentBlue
-                    dragRatio > 0.1f -> PixelDismissCoral
-                    else -> PixelMutedText
-                }
                 Text(
-                    text = statusText,
-                    color = statusColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    text = timeParts.first,
+                    color = Color.White,
+                    style = TextStyle(
+                        fontSize = clockSize,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                        letterSpacing = (-1).sp,
+                    ),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 2.dp),
                 )
-            }
-
-            // Bottom: Pixel Alarm Horizontal Swipe Pill
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-            ) {
-                PixelAlarmSwipePill(
-                    canSnooze = state.event.canSnooze,
-                    canDismiss = state.event.canDismiss,
-                    onDragRatioChanged = onDragRatioChanged,
-                    onSnooze = onSnooze,
-                    onDismiss = onDismiss,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                if (timeParts.second.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = if (state.event.canSnooze) stringResource(R.string.alarm_action_snooze) else "",
-                        color = if (dragRatio < -0.1f) PixelAccentBlue else Color(0xFF8E9199),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = if (state.event.canDismiss) stringResource(R.string.alarm_action_dismiss) else "",
-                        color = if (dragRatio > 0.1f) PixelDismissCoral else Color(0xFF8E9199),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
+                        text = timeParts.second,
+                        color = PixelAccentBlue,
+                        fontSize = if (isCompact) 11.sp else 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = if (isCompact) 4.dp else 5.dp),
                     )
                 }
             }
+
+            // Equatorial-Safe Pixel Alarm Horizontal Swipe Pill
+            PixelAlarmSwipePill(
+                canSnooze = state.event.canSnooze,
+                canDismiss = state.event.canDismiss,
+                trackHeight = pillHeight,
+                thumbSize = thumbSize,
+                targetSize = targetSize,
+                onDragRatioChanged = onDragRatioChanged,
+                onSnooze = onSnooze,
+                onDismiss = onDismiss,
+            )
+
+            // Bottom Chin: Single centered contextual hint (fits cleanly inside narrow bottom chord)
+            val hintText = when {
+                dragRatio <= -COMMIT_THRESHOLD -> stringResource(R.string.alarm_release_snooze)
+                dragRatio < -0.1f -> stringResource(R.string.alarm_action_snooze)
+                dragRatio >= COMMIT_THRESHOLD -> stringResource(R.string.alarm_release_dismiss)
+                dragRatio > 0.1f -> stringResource(R.string.alarm_action_dismiss)
+                state.event.canSnooze && state.event.canDismiss -> stringResource(R.string.alarm_hint_both)
+                state.event.canDismiss -> stringResource(R.string.alarm_action_dismiss)
+                else -> stringResource(R.string.alarm_action_snooze)
+            }
+            val hintColor = when {
+                dragRatio < -0.1f -> PixelAccentBlue
+                dragRatio > 0.1f -> PixelDismissCoral
+                else -> PixelMutedText
+            }
+            Text(
+                text = hintText,
+                color = hintColor,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -314,6 +297,9 @@ private fun RingingContent(
 private fun PixelAlarmSwipePill(
     canSnooze: Boolean,
     canDismiss: Boolean,
+    trackHeight: Dp,
+    thumbSize: Dp,
+    targetSize: Dp,
     onDragRatioChanged: (Float) -> Unit,
     onSnooze: () -> Unit,
     onDismiss: () -> Unit,
@@ -336,18 +322,7 @@ private fun PixelAlarmSwipePill(
         ),
         label = "thumb_pulse",
     )
-    val chevronAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "chevron_alpha",
-    )
 
-    val trackHeight = 52.dp
-    val thumbSize = 44.dp
     val edgeInset = 4.dp
 
     BoxWithConstraints(
@@ -356,10 +331,10 @@ private fun PixelAlarmSwipePill(
             .height(trackHeight)
             .clip(RoundedCornerShape(50))
             .background(PixelTrackSurface)
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50)),
+            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(50)),
         contentAlignment = Alignment.Center,
     ) {
-        val maxOffsetPx = remember(maxWidth, density) {
+        val maxOffsetPx = remember(maxWidth, thumbSize, density) {
             with(density) {
                 ((maxWidth - thumbSize) / 2f - edgeInset).toPx().coerceAtLeast(1f)
             }
@@ -394,82 +369,54 @@ private fun PixelAlarmSwipePill(
             )
         }
 
-        // Left & right targets inside pill
+        // Clean Left (Snooze) & Right (Dismiss) target circles inside pill
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Left: Snooze target
             if (canSnooze) {
-                val leftScale = if (ratio < 0f) 1f + absRatio * 0.16f else 1f - absRatio * 0.12f
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.scale(leftScale),
+                val leftScale = if (ratio < 0f) 1f + absRatio * 0.14f else 1f - absRatio * 0.12f
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(targetSize)
+                        .scale(leftScale)
+                        .clip(CircleShape)
+                        .background(PixelAccentBlue.copy(alpha = 0.16f)),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(PixelAccentBlue.copy(alpha = 0.16f)),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.snooze),
-                            contentDescription = stringResource(R.string.alarm_action_snooze),
-                            tint = PixelAccentBlue,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Text(
-                        text = "‹",
-                        color = PixelMutedText,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .padding(start = 4.dp)
-                            .alpha(if (isDragging) 0.15f else chevronAlpha),
+                    Icon(
+                        painter = painterResource(R.drawable.snooze),
+                        contentDescription = stringResource(R.string.alarm_action_snooze),
+                        tint = PixelAccentBlue,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.size(30.dp))
+                Spacer(modifier = Modifier.size(targetSize))
             }
 
-            // Right: Dismiss target
             if (canDismiss) {
-                val rightScale = if (ratio > 0f) 1f + absRatio * 0.16f else 1f - absRatio * 0.12f
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.scale(rightScale),
+                val rightScale = if (ratio > 0f) 1f + absRatio * 0.14f else 1f - absRatio * 0.12f
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(targetSize)
+                        .scale(rightScale)
+                        .clip(CircleShape)
+                        .background(PixelDismissCoral.copy(alpha = 0.18f)),
                 ) {
-                    Text(
-                        text = "›",
-                        color = PixelMutedText,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .alpha(if (isDragging) 0.15f else chevronAlpha),
+                    Icon(
+                        painter = painterResource(R.drawable.close),
+                        contentDescription = stringResource(R.string.alarm_action_dismiss),
+                        tint = PixelDismissCoral,
+                        modifier = Modifier.size(16.dp),
                     )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(PixelDismissCoral.copy(alpha = 0.16f)),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.close),
-                            contentDescription = stringResource(R.string.alarm_action_dismiss),
-                            tint = PixelDismissCoral,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
                 }
             } else {
-                Spacer(modifier = Modifier.size(30.dp))
+                Spacer(modifier = Modifier.size(targetSize))
             }
         }
 
@@ -557,7 +504,7 @@ private fun PixelAlarmSwipePill(
                 painter = painterResource(R.drawable.alarm),
                 contentDescription = null,
                 tint = thumbIconTint,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
     }
@@ -592,7 +539,7 @@ private fun ConfirmationOverlay(state: WatchAlarmUiState.Confirmed) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(54.dp)
+                    .size(50.dp)
                     .clip(CircleShape)
                     .background(badgeBg),
             ) {
@@ -600,14 +547,14 @@ private fun ConfirmationOverlay(state: WatchAlarmUiState.Confirmed) {
                     painter = painterResource(iconRes),
                     contentDescription = title,
                     tint = badgeTint,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = title,
                 color = Color.White,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
