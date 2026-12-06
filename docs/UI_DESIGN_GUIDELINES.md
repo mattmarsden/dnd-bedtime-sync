@@ -59,4 +59,8 @@ Both `:mobile` and `:wear` lead with an aligned **Hero Status Card**:
 
 1. **Mockup Before Coding:** For non-trivial UI updates, prototype side-by-side Phone + Watch states first (Dark/Light Material You themes, Connected/Offline, Granted/Denied, DND/Bedtime Active/Off) and confirm layout & copy before editing Compose files.
 2. **Keep Screens Stateless & Testable:** Keep stateful ViewModels/Play Services calls in the thin top-level `MainScreen(context)` wrapper, and render all UI inside pure stateless `MainScreenContent(...)` / `WatchMainScreenContent(...)` composables so unit and screenshot tests can render every state deterministically.
-3. **Verify Visually in CI:** Run automated Roborazzi screenshot tests (`verifyRoborazziDebug`) on every PR and refresh Linux CI baselines intentionally whenever UI changes are approved.
+3. **Verify Visually in CI (Roborazzi):**
+   - Screenshot tests live in `mobile/src/test/java/it/silleellie/dndsync/MainScreenScreenshotTest.kt` and `wear/src/test/java/it/silleellie/dndsync/WatchMainScreenScreenshotTest.kt`, with golden PNGs stored in `mobile/src/test/snapshots/` and `wear/src/test/snapshots/`.
+   - **Verify locally:** `./gradlew :mobile:verifyRoborazziDebug :wear:verifyRoborazziDebug`
+   - **Record locally:** `./gradlew :mobile:recordRoborazziDebug :wear:recordRoborazziDebug`
+   - **Record on Linux CI (recommended to avoid OS font drift):** Trigger the **UI Screenshot Diffs** workflow in GitHub Actions with `update_baselines: true` to record and commit canonical Ubuntu-rendered golden PNGs directly to your branch. On subsequent pushes/PRs, any unexpected UI drift fails CI and uploads side-by-side diff PNGs + HTML reports as `roborazzi-screenshot-diffs`.

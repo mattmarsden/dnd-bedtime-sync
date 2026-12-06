@@ -66,6 +66,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import it.silleellie.dndsync.shared.sync.SyncPaths
 import it.silleellie.dndsync.shared.sync.SyncStatusFormatter
 
+data class MobileUiState(
+    val dndSync: Boolean = true,
+    val dndAsBedtime: Boolean = false,
+    val bedtimeSync: Boolean = true,
+    val watchSync: Boolean = false,
+    val watchVibrate: Boolean = false,
+    val permissionsGranted: Boolean = true,
+    val connectivityState: Boolean = true,
+    val pairedWatchName: String = "Wear OS Watch",
+    val isSyncing: Boolean = false,
+    val lastSyncedText: String = "Synced just now",
+    val liveDndActive: Boolean = false,
+    val liveBedtimeActive: Boolean = false,
+    val versionName: String = BuildConfig.VERSION_NAME,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(context: Context) {
@@ -131,19 +147,56 @@ fun MainScreen(context: Context) {
         )
     }
 
+    MainScreenContent(
+        state = MobileUiState(
+            dndSync = dndSync,
+            dndAsBedtime = dndAsBedtime,
+            bedtimeSync = bedtimeSync,
+            watchSync = watchSync,
+            watchVibrate = watchVibrate,
+            permissionsGranted = permissionsGranted,
+            connectivityState = connectivityState,
+            pairedWatchName = pairedWatchName,
+            isSyncing = isSyncing,
+            lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
+            liveDndActive = liveDndActive,
+            liveBedtimeActive = liveBedtimeActive,
+        ),
+        onOpenRepo = {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SyncPaths.REPO_URL)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        },
+        onSyncClick = { viewModel.syncNow() },
+        onOpenPermissionDialog = { isDialogOpen = true },
+        onDndSyncChange = { viewModel.setDndSync(it) },
+        onBedtimeSyncChange = { viewModel.setBedtimeSync(it) },
+        onDndAsBedtimeChange = { viewModel.setDndAsBedtime(it) },
+        onWatchSyncChange = { viewModel.setWatchSync(it) },
+        onWatchVibrateChange = { viewModel.setWatchVibrate(it) },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreenContent(
+    state: MobileUiState,
+    onOpenRepo: () -> Unit = {},
+    onSyncClick: () -> Unit = {},
+    onOpenPermissionDialog: () -> Unit = {},
+    onDndSyncChange: (Boolean) -> Unit = {},
+    onBedtimeSyncChange: (Boolean) -> Unit = {},
+    onDndAsBedtimeChange: (Boolean) -> Unit = {},
+    onWatchSyncChange: (Boolean) -> Unit = {},
+    onWatchVibrateChange: (Boolean) -> Unit = {},
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SyncPaths.REPO_URL)).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(intent)
-                        },
-                    ) {
+                    IconButton(onClick = onOpenRepo) {
                         Icon(
                             painterResource(R.drawable.github),
                             tint = MaterialTheme.colorScheme.onSurface,
@@ -164,19 +217,17 @@ fun MainScreen(context: Context) {
                     .padding(bottom = 20.dp),
             ) {
                 HeroStatusCard(
-                    deviceName = pairedWatchName,
-                    isConnected = connectivityState,
-                    isSyncing = isSyncing,
-                    lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
-                    dndActive = liveDndActive,
-                    bedtimeActive = liveBedtimeActive,
-                    onSyncClick = { viewModel.syncNow() },
+                    deviceName = state.pairedWatchName,
+                    isConnected = state.connectivityState,
+                    isSyncing = state.isSyncing,
+                    lastSyncedText = state.lastSyncedText,
+                    dndActive = state.liveDndActive,
+                    bedtimeActive = state.liveBedtimeActive,
+                    onSyncClick = onSyncClick,
                 )
 
-                if (!permissionsGranted) {
-                    PermissionWarningBanner(
-                        onClick = { isDialogOpen = true },
-                    )
+                if (!state.permissionsGranted) {
+                    PermissionWarningBanner(onClick = onOpenPermissionDialog)
                 }
 
                 // Phone -> Watch
@@ -190,9 +241,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = dndSync,
-                        onCheckedChange = { viewModel.setDndSync(it) },
-                        enabled = permissionsGranted,
+                        checked = state.dndSync,
+                        onCheckedChange = onDndSyncChange,
+                        enabled = state.permissionsGranted,
                     )
                     item(
                         leadingText = R.string.sync_bedtime_title,
@@ -203,9 +254,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = bedtimeSync,
-                        onCheckedChange = { viewModel.setBedtimeSync(it) },
-                        enabled = permissionsGranted,
+                        checked = state.bedtimeSync,
+                        onCheckedChange = onBedtimeSyncChange,
+                        enabled = state.permissionsGranted,
                     )
                     item(
                         leadingText = R.string.sync_dnd_as_bedtime_title,
@@ -216,9 +267,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = dndAsBedtime,
-                        onCheckedChange = { viewModel.setDndAsBedtime(it) },
-                        enabled = dndSync && permissionsGranted,
+                        checked = state.dndAsBedtime,
+                        onCheckedChange = onDndAsBedtimeChange,
+                        enabled = state.dndSync && state.permissionsGranted,
                     )
                 }
 
@@ -226,7 +277,7 @@ fun MainScreen(context: Context) {
                 ConfigurationGroup(R.string.watch_to_phone_header) {
                     item(
                         leadingText = R.string.watch_sync_dnd_title,
-                        supportingText = if (watchSync) {
+                        supportingText = if (state.watchSync) {
                             R.string.watch_sync_dnd_active_desc
                         } else {
                             R.string.watch_sync_dnd_idle_desc
@@ -237,9 +288,9 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = watchSync,
-                        onCheckedChange = { viewModel.setWatchSync(it) },
-                        enabled = permissionsGranted,
+                        checked = state.watchSync,
+                        onCheckedChange = onWatchSyncChange,
+                        enabled = state.permissionsGranted,
                     )
                 }
 
@@ -254,8 +305,8 @@ fun MainScreen(context: Context) {
                                 contentDescription = null,
                             )
                         },
-                        checked = watchVibrate,
-                        onCheckedChange = { viewModel.setWatchVibrate(it) },
+                        checked = state.watchVibrate,
+                        onCheckedChange = onWatchVibrateChange,
                         enabled = true,
                     )
                 }
@@ -270,7 +321,7 @@ fun MainScreen(context: Context) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val statusTint = if (permissionsGranted) {
+                    val statusTint = if (state.permissionsGranted) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.error
@@ -279,11 +330,11 @@ fun MainScreen(context: Context) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !permissionsGranted) { isDialogOpen = true }
+                            .clickable(enabled = !state.permissionsGranted, onClick = onOpenPermissionDialog)
                             .padding(vertical = 2.dp),
                     ) {
                         Icon(
-                            imageVector = if (permissionsGranted) Icons.Rounded.Check else Icons.Rounded.Warning,
+                            imageVector = if (state.permissionsGranted) Icons.Rounded.Check else Icons.Rounded.Warning,
                             contentDescription = null,
                             tint = statusTint,
                             modifier = Modifier.size(16.dp),
@@ -291,7 +342,7 @@ fun MainScreen(context: Context) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(
-                                if (permissionsGranted) {
+                                if (state.permissionsGranted) {
                                     R.string.footer_permission_active
                                 } else {
                                     R.string.footer_permission_needed
@@ -303,7 +354,7 @@ fun MainScreen(context: Context) {
                     }
 
                     Text(
-                        text = "v${BuildConfig.VERSION_NAME}",
+                        text = "v${state.versionName}",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
