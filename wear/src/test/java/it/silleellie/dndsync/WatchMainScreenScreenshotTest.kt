@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.TimeSource
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -18,7 +19,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w227dp-h227dp-small-round-notlong-notnight-xhdpi-keyshidden-nonav")
+@Config(sdk = [34], qualifiers = RobolectricDeviceQualifiers.WearOSLargeRound)
 class WatchMainScreenScreenshotTest {
 
     @get:Rule
