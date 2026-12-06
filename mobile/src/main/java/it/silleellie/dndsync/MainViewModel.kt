@@ -212,7 +212,7 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
                 PhoneSyncClient.publishAlarmState(app, prefs)
                 _nextAlarmTriggerAtMs.value = readNextAlarmTriggerAtMs()
             } else {
-                PhoneSyncClient.clearAlarmState(app, prefs)
+                PhoneSyncClient.clearAlarmState(app, prefs, force = true)
                 _nextAlarmTriggerAtMs.value = 0L
                 _nextAlarmLabel.value = ""
             }
@@ -251,7 +251,7 @@ class MainViewModel(val app: Application) : AndroidViewModel(app) {
             if (PreferenceKeys.AlarmSync.defaultValue) {
                 PhoneSyncClient.publishAlarmState(app, prefs)
             } else {
-                PhoneSyncClient.clearAlarmState(app, prefs)
+                PhoneSyncClient.clearAlarmState(app, prefs, force = true)
             }
         }
     }

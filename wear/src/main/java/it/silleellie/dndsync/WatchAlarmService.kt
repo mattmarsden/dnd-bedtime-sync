@@ -73,6 +73,7 @@ class WatchAlarmService : Service() {
                 val event = payload?.let { AlarmRingEvent.fromByteArray(it) }
                 if (event == null) {
                     Log.w(TAG, "Missing or invalid AlarmRingEvent payload")
+                    satisfyForegroundContractBeforeStopping()
                     stopAndCleanup()
                     return START_NOT_STICKY
                 }
@@ -84,8 +85,19 @@ class WatchAlarmService : Service() {
                 val stopId = intent.getStringExtra(EXTRA_ALARM_ID).orEmpty()
                 val activeId = currentEvent?.alarmId.orEmpty()
                 if (stopId.isEmpty() || activeId.isEmpty() || stopId == activeId) {
-                    Log.d(TAG, "Stopping watch alarm from phone stop event (id=$stopId)")
-                    stopAndCleanup()
+                    // If the user already swiped on the watch and we're displaying the brief
+                    // Confirmed overlay for this same alarm, let confirmFinishJob close cleanly
+                    // instead of yanking the confirmation off screen when the phone echoes stop.
+                    val isConfirmingSameAlarm =
+                        _alarmState.value is WatchAlarmUiState.Confirmed &&
+                            stopId.isNotEmpty() &&
+                            stopId == activeId
+                    if (isConfirmingSameAlarm) {
+                        Log.d(TAG, "Phone confirmed stop for id=$stopId; letting watch confirmation finish")
+                    } else {
+                        Log.d(TAG, "Stopping watch alarm from phone stop event (id=$stopId)")
+                        stopAndCleanup()
+                    }
                 }
             }
             else -> stopAndCleanup()
@@ -103,6 +115,16 @@ class WatchAlarmService : Service() {
         super.onDestroy()
     }
 
+    private fun satisfyForegroundContractBeforeStopping() {
+        ensureAlarmChannel(this)
+        val placeholder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.alarm)
+            .setContentTitle(getString(R.string.alarm_default_label))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .build()
+        startForeground(NOTIFICATION_ID, placeholder)
+    }
+
     private fun beginRinging(event: AlarmRingEvent) {
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val alarmSync = prefs.getBoolean(
@@ -111,10 +133,12 @@ class WatchAlarmService : Service() {
         )
         if (!alarmSync) {
             Log.d(TAG, "Alarm sync disabled; ignoring ring start")
+            satisfyForegroundContractBeforeStopping()
             stopAndCleanup()
             return
         }
 
+        cancelFallbackTimeout()
         confirmFinishJob?.cancel()
         currentEvent = event
 
@@ -160,6 +184,7 @@ class WatchAlarmService : Service() {
             stopAndCleanup()
             return
         }
+        currentEvent = event
 
         // Optimistically silence local watch alerts immediately while sending command to phone.
         stopAlertOutputs()
@@ -284,6 +309,14 @@ class WatchAlarmService : Service() {
         private val _alarmState = MutableStateFlow<WatchAlarmUiState>(WatchAlarmUiState.Idle)
         val alarmState: StateFlow<WatchAlarmUiState> = _alarmState.asStateFlow()
 
+        private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private var fallbackTimeoutJob: Job? = null
+
+        private fun cancelFallbackTimeout() {
+            fallbackTimeoutJob?.cancel()
+            fallbackTimeoutJob = null
+        }
+
         fun startRinging(context: Context, event: AlarmRingEvent) {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val alarmSync = prefs.getBoolean(
@@ -319,6 +352,7 @@ class WatchAlarmService : Service() {
         }
 
         fun stopFromPhone(context: Context, alarmId: String) {
+            cancelFallbackTimeout()
             val active = _alarmState.value
             if (active is WatchAlarmUiState.Idle) {
                 val nm = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -342,6 +376,7 @@ class WatchAlarmService : Service() {
         }
 
         fun dispatchUserAction(context: Context, action: AlarmAction) {
+            cancelFallbackTimeout()
             val serviceAction = when (action) {
                 AlarmAction.SNOOZE -> ACTION_USER_SNOOZE
                 AlarmAction.DISMISS -> ACTION_USER_DISMISS
@@ -355,10 +390,11 @@ class WatchAlarmService : Service() {
                 Log.w(TAG, "Fallback user action dispatch because startService failed: ${e.message}")
                 val ringing = _alarmState.value as? WatchAlarmUiState.Ringing ?: return
                 stopAlarmVibration(context)
-                _alarmState.value = WatchAlarmUiState.Confirmed(action, ringing.event.label)
+                val label = ringing.event.label.ifBlank { context.getString(R.string.alarm_default_label) }
+                _alarmState.value = WatchAlarmUiState.Confirmed(action, label)
                 val nm = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
                 nm.cancel(NOTIFICATION_ID)
-                CoroutineScope(Dispatchers.IO).launch {
+                fallbackScope.launch {
                     WatchSyncClient.sendAlarmAction(context.applicationContext, ringing.event.alarmId, action)
                     delay(CONFIRMATION_DISPLAY_MS)
                     _alarmState.value = WatchAlarmUiState.Idle
@@ -371,14 +407,23 @@ class WatchAlarmService : Service() {
             event: AlarmRingEvent,
             prefs: android.content.SharedPreferences,
         ) {
+            val appContext = context.applicationContext
             val phoneName = prefs.getString(SyncMetaKeys.PAIRED_NODE_NAME, null)
-                ?: context.getString(R.string.default_phone_name)
+                ?: appContext.getString(R.string.default_phone_name)
             _alarmState.value = WatchAlarmUiState.Ringing(event = event, phoneName = phoneName)
-            ensureAlarmChannel(context)
-            val nm = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify(NOTIFICATION_ID, buildAlarmNotification(context, event))
+            ensureAlarmChannel(appContext)
+            val nm = appContext.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildAlarmNotification(appContext, event))
             if (prefs.getBoolean(PreferenceKeys.WatchAlarmVibrate.key, PreferenceKeys.WatchAlarmVibrate.defaultValue)) {
-                startAlarmVibration(context)
+                startAlarmVibration(appContext)
+            }
+            cancelFallbackTimeout()
+            fallbackTimeoutJob = fallbackScope.launch {
+                delay(SAFETY_TIMEOUT_MS)
+                Log.w(TAG, "Direct fallback alarm hit safety timeout; stopping cleanly")
+                stopAlarmVibration(appContext)
+                _alarmState.value = WatchAlarmUiState.Idle
+                nm.cancel(NOTIFICATION_ID)
             }
         }
 

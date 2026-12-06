@@ -45,7 +45,7 @@ jobs:
           ./scripts/extract-release-notes.sh "$VERSION_NAME" > /dev/null
 
       - name: Run unit tests
-        run: ./gradlew :common:test
+        run: ./gradlew :common:test :mobile:test
 
       - name: Assemble debug APKs
         run: ./gradlew :mobile:assembleDebug :wear:assembleDebug

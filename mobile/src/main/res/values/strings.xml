@@ -9,7 +9,6 @@
     <string name="action_sync_now">Sync now</string>
     <string name="mode_dnd_label">DND</string>
     <string name="mode_bedtime_label">Bedtime</string>
-    <string name="mode_alarm_label">Next alarm</string>
     <string name="next_alarm_title">Next: %1$s</string>
     <string name="next_alarm_none">No upcoming alarm</string>
     <string name="next_alarm_synced">Synced</string>

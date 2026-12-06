@@ -3,6 +3,7 @@ package it.silleellie.dndsync
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -70,6 +71,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import it.silleellie.dndsync.shared.sync.SyncPaths
 import it.silleellie.dndsync.shared.sync.SyncStatusFormatter
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -210,11 +212,18 @@ fun MainScreen(context: Context) {
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 20.dp),
             ) {
+                val systemTimeFormatter: (Long) -> String = { ts ->
+                    DateFormat.getTimeFormat(context).format(Date(ts))
+                }
+
                 HeroStatusCard(
                     deviceName = pairedWatchName,
                     isConnected = connectivityState,
                     isSyncing = isSyncing,
-                    lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
+                    lastSyncedText = SyncStatusFormatter.formatLastSynced(
+                        lastSyncedAtMs = lastSyncedAtMs,
+                        timeFormatter = systemTimeFormatter,
+                    ),
                     dndActive = liveDndActive,
                     bedtimeActive = liveBedtimeActive,
                     onSyncClick = { viewModel.syncNow() },
@@ -224,6 +233,7 @@ fun MainScreen(context: Context) {
                     PhoneNextAlarmCard(
                         triggerAtMs = nextAlarmTriggerAtMs,
                         label = nextAlarmLabel,
+                        timeFormatter = systemTimeFormatter,
                     )
                 }
 
@@ -551,16 +561,28 @@ private fun HeroStatusCard(
 private fun PhoneNextAlarmCard(
     triggerAtMs: Long,
     label: String,
+    timeFormatter: (Long) -> String,
 ) {
     val nowMs = System.currentTimeMillis()
     val hasUpcoming = triggerAtMs > nowMs
     val primaryText = if (hasUpcoming) {
-        stringResource(R.string.next_alarm_title, SyncStatusFormatter.formatNextAlarmShort(triggerAtMs, nowMs))
+        stringResource(
+            R.string.next_alarm_title,
+            SyncStatusFormatter.formatNextAlarmShort(
+                triggerAtMs = triggerAtMs,
+                nowMs = nowMs,
+                timeFormatter = timeFormatter,
+            ),
+        )
     } else {
         stringResource(R.string.next_alarm_none)
     }
     val secondaryText = if (hasUpcoming) {
-        val dayAndTime = SyncStatusFormatter.formatNextAlarm(triggerAtMs, nowMs)
+        val dayAndTime = SyncStatusFormatter.formatNextAlarm(
+            triggerAtMs = triggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = timeFormatter,
+        )
         val dayPrefix = dayAndTime.substringBefore(" · ", "")
         when {
             dayPrefix.isNotBlank() && label.isNotBlank() -> "$dayPrefix · $label"

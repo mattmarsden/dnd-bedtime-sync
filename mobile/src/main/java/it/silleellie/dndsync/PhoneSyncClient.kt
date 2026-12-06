@@ -172,7 +172,18 @@ object PhoneSyncClient {
         }
     }
 
-    suspend fun clearAlarmState(context: Context, prefs: SharedPreferences): Boolean {
+    suspend fun clearAlarmState(
+        context: Context,
+        prefs: SharedPreferences,
+        force: Boolean = false,
+    ): Boolean {
+        val alreadyCleared = prefs.getLong(SyncMetaKeys.NEXT_ALARM_TRIGGER_MS, 0L) == 0L &&
+            prefs.getString(SyncMetaKeys.NEXT_ALARM_LABEL, "").isNullOrEmpty() &&
+            prefs.getString(SyncMetaKeys.NEXT_ALARM_PACKAGE, "").isNullOrEmpty()
+        if (!force && alreadyCleared) {
+            return true
+        }
+
         return try {
             val now = System.currentTimeMillis()
             val localNodeId = resolveLocalNodeId(context)

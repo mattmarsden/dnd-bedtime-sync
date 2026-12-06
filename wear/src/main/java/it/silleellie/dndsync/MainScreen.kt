@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -75,6 +76,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.Date
 
 private val ConnectedContainer = Color(0xFF284777)
 private val ConnectedContent = Color(0xFFD7E3FF)
@@ -186,6 +188,10 @@ fun MainScreen(context: Context) {
         }
     }
 
+    val systemTimeFormatter: (Long) -> String = { ts ->
+        DateFormat.getTimeFormat(context).format(Date(ts))
+    }
+
     Page {
         item {
             Text(
@@ -200,7 +206,10 @@ fun MainScreen(context: Context) {
                 phoneName = pairedPhoneName,
                 isConnected = isConnected,
                 isSyncing = isSyncing,
-                lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
+                lastSyncedText = SyncStatusFormatter.formatLastSynced(
+                    lastSyncedAtMs = lastSyncedAtMs,
+                    timeFormatter = systemTimeFormatter,
+                ),
                 dndActive = liveDndActive,
                 bedtimeActive = liveBedtimeActive,
                 onSyncClick = {
@@ -221,6 +230,7 @@ fun MainScreen(context: Context) {
                 WatchNextAlarmCard(
                     triggerAtMs = nextAlarmTriggerAtMs,
                     label = nextAlarmLabel,
+                    timeFormatter = systemTimeFormatter,
                 )
             }
         }
@@ -461,16 +471,28 @@ private fun WatchModeReadout(
 private fun WatchNextAlarmCard(
     triggerAtMs: Long,
     label: String,
+    timeFormatter: (Long) -> String,
 ) {
     val nowMs = System.currentTimeMillis()
     val hasUpcoming = triggerAtMs > nowMs
     val primaryText = if (hasUpcoming) {
-        stringResource(R.string.next_alarm_title, SyncStatusFormatter.formatNextAlarmShort(triggerAtMs, nowMs))
+        stringResource(
+            R.string.next_alarm_title,
+            SyncStatusFormatter.formatNextAlarmShort(
+                triggerAtMs = triggerAtMs,
+                nowMs = nowMs,
+                timeFormatter = timeFormatter,
+            ),
+        )
     } else {
         stringResource(R.string.next_alarm_none)
     }
     val secondaryText = if (hasUpcoming) {
-        val dayAndTime = SyncStatusFormatter.formatNextAlarm(triggerAtMs, nowMs)
+        val dayAndTime = SyncStatusFormatter.formatNextAlarm(
+            triggerAtMs = triggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = timeFormatter,
+        )
         val dayPrefix = dayAndTime.substringBefore(" · ", "")
         when {
             dayPrefix.isNotBlank() && label.isNotBlank() -> "$dayPrefix · $label"

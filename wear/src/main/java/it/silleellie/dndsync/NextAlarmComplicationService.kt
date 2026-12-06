@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.preference.PreferenceManager
 import androidx.wear.watchface.complications.data.ComplicationData
@@ -22,6 +23,7 @@ import it.silleellie.dndsync.shared.PreferenceKeys
 import it.silleellie.dndsync.shared.SyncMetaKeys
 import it.silleellie.dndsync.shared.sync.SyncStatusFormatter
 import java.time.Instant
+import java.util.Date
 
 /**
  * Exposes the paired phone's synced next alarm to any Wear OS watch face slot
@@ -68,7 +70,13 @@ class NextAlarmComplicationService : SuspendingComplicationDataSourceService() {
             return buildEmptyData(request.complicationType, icon, tapAction)
         }
 
-        val shortTime = SyncStatusFormatter.formatNextAlarmShort(triggerAtMs, nowMs)
+        val timeFormat = DateFormat.getTimeFormat(this)
+        val systemTimeFormatter: (Long) -> String = { ts -> timeFormat.format(Date(ts)) }
+        val shortTime = SyncStatusFormatter.formatNextAlarmShort(
+            triggerAtMs = triggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = systemTimeFormatter,
+        )
         val validRange = TimeRange.before(Instant.ofEpochMilli(triggerAtMs))
         val description = PlainComplicationText.Builder(
             getString(R.string.complication_next_alarm_desc),
@@ -88,7 +96,11 @@ class NextAlarmComplicationService : SuspendingComplicationDataSourceService() {
                 val longText = if (label.isNotBlank()) {
                     "$shortTime · $label"
                 } else {
-                    SyncStatusFormatter.formatNextAlarm(triggerAtMs, nowMs)
+                    SyncStatusFormatter.formatNextAlarm(
+                        triggerAtMs = triggerAtMs,
+                        nowMs = nowMs,
+                        timeFormatter = systemTimeFormatter,
+                    )
                 }
                 LongTextComplicationData.Builder(
                     text = PlainComplicationText.Builder(longText).build(),
