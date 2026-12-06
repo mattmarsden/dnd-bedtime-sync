@@ -122,6 +122,11 @@ class DNDSyncListenerService : WearableListenerService() {
         prefs: android.content.SharedPreferences,
         alarmState: PhoneAlarmState,
     ) {
+        val lastUpdatedAtMs = prefs.getLong(SyncMetaKeys.LAST_ALARM_UPDATED_AT_MS, 0L)
+        if (alarmState.updatedAtMs in 1L until lastUpdatedAtMs) {
+            Log.d(TAG, "Ignoring stale PhoneAlarmState (${alarmState.updatedAtMs} < $lastUpdatedAtMs)")
+            return
+        }
         Log.d(TAG, "Applying PhoneAlarmState: $alarmState")
         val now = System.currentTimeMillis()
         prefs.edit()

@@ -169,6 +169,20 @@ data class AlarmActionCommand(
     val action: AlarmAction,
     val sentAtMs: Long,
 ) {
+    /**
+     * Prevents stale snooze/dismiss commands buffered during a Bluetooth disconnect from
+     * acting on a later alarm while tolerating minor negative clock skew.
+     */
+    fun isFresh(
+        nowMs: Long = System.currentTimeMillis(),
+        maxAgeMs: Long = AlarmRingEvent.DEFAULT_MAX_AGE_MS,
+        maxFutureSkewMs: Long = AlarmRingEvent.DEFAULT_MAX_FUTURE_SKEW_MS,
+    ): Boolean {
+        if (sentAtMs <= 0L) return false
+        val ageMs = nowMs - sentAtMs
+        return ageMs <= maxAgeMs && ageMs >= -maxFutureSkewMs
+    }
+
     fun toByteArray(): ByteArray {
         val out = ByteArrayOutputStream()
         DataOutputStream(out).use { dos ->

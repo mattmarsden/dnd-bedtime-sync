@@ -90,6 +90,10 @@ class AlarmSyncModelsTest {
 
         val dismiss = AlarmActionCommand("alarm-1", AlarmAction.DISMISS, 1_750_003_615_000L)
         assertEquals(dismiss, AlarmActionCommand.fromByteArray(dismiss.toByteArray()))
+        assertTrue(dismiss.isFresh(nowMs = 1_750_003_616_000L))
+        assertTrue(dismiss.isFresh(nowMs = 1_750_003_605_000L))
+        assertFalse(dismiss.isFresh(nowMs = 1_750_003_570_000L))
+        assertFalse(dismiss.isFresh(nowMs = 1_750_003_750_000L))
 
         // Corrupted/empty payloads safely decode to null
         assertNull(AlarmRingEvent.fromByteArray(byteArrayOf()))

@@ -193,9 +193,12 @@ class WatchAlarmService : Service() {
         val label = event.label.ifBlank { getString(R.string.alarm_default_label) }
         _alarmState.value = WatchAlarmUiState.Confirmed(action = action, label = label)
 
-        serviceScope.launch {
+        // Send on process-scoped scope so closing the confirmation UI at 1.35s never cancels
+        // in-flight Bluetooth retry attempts back to the phone.
+        val appContext = applicationContext
+        fallbackScope.launch {
             val sent = WatchSyncClient.sendAlarmAction(
-                context = this@WatchAlarmService,
+                context = appContext,
                 alarmId = event.alarmId,
                 action = action,
             )

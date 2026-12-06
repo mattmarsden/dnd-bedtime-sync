@@ -118,6 +118,12 @@ class DNDNotificationService : NotificationListenerService() {
                     )
                 }
             }
+            is AlarmTrackerPostedResult.StoppedRinging -> {
+                serviceScope.launch {
+                    PhoneSyncClient.sendAlarmStop(this@DNDNotificationService, result.event)
+                    PhoneSyncClient.publishAlarmState(this@DNDNotificationService, prefs)
+                }
+            }
             AlarmTrackerPostedResult.UpdatedRinging,
             AlarmTrackerPostedResult.Ignored,
             -> Unit

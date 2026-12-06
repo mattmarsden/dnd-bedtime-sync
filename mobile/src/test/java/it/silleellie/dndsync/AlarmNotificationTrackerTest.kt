@@ -146,4 +146,48 @@ class AlarmNotificationTrackerTest {
 
         assertEquals(AlarmNotificationClassification.Ignored, AlarmNotificationClassifier.classify(snapshot))
     }
+
+    @Test
+    fun inPlaceSnoozeTransitionStopsActiveAlarmAndAllowsReRing() {
+        AlarmNotificationTracker.clear()
+        val key = "0|com.sec.android.app.clockpackage|42|null|100"
+        val ringingSnapshot = AlarmNotificationSnapshot(
+            key = key,
+            packageName = "com.sec.android.app.clockpackage",
+            category = "alarm",
+            channelId = "firingAlarms",
+            hasFullScreenIntent = true,
+            isInsistent = true,
+            title = "Wake up",
+            text = "7:00 AM",
+            actionTitles = listOf("Snooze", "Dismiss"),
+        )
+        val snoozingSnapshot = ringingSnapshot.copy(
+            channelId = "alarmLowPriority",
+            hasFullScreenIntent = false,
+            isInsistent = false,
+            title = "Snoozing",
+            text = "7:09 AM - Wake up",
+            actionTitles = listOf("Dismiss"),
+        )
+
+        // Initial ring -> NewRinging
+        val first = AlarmNotificationTracker.onSnapshotPosted(ringingSnapshot, nowMs = 1_000L)
+        assertTrue(first is AlarmTrackerPostedResult.NewRinging)
+
+        // Duplicate notification update while still ringing -> UpdatedRinging
+        val duplicate = AlarmNotificationTracker.onSnapshotPosted(ringingSnapshot, nowMs = 2_000L)
+        assertEquals(AlarmTrackerPostedResult.UpdatedRinging, duplicate)
+
+        // Clock app updates the same notification key in-place to "Snoozing" -> StoppedRinging
+        val stopped = AlarmNotificationTracker.onSnapshotPosted(snoozingSnapshot, nowMs = 3_000L)
+        assertTrue(stopped is AlarmTrackerPostedResult.StoppedRinging)
+        assertEquals(key, (stopped as AlarmTrackerPostedResult.StoppedRinging).event.alarmId)
+
+        // 9 minutes later, snoozed alarm rings again under the same key -> NewRinging again
+        val reRing = AlarmNotificationTracker.onSnapshotPosted(ringingSnapshot, nowMs = 543_000L)
+        assertTrue(reRing is AlarmTrackerPostedResult.NewRinging)
+
+        AlarmNotificationTracker.clear()
+    }
 }

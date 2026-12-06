@@ -223,6 +223,7 @@ sealed class AlarmTrackerPostedResult {
     data class UpcomingLabel(val label: String) : AlarmTrackerPostedResult()
     data class NewRinging(val event: AlarmRingEvent) : AlarmTrackerPostedResult()
     data object UpdatedRinging : AlarmTrackerPostedResult()
+    data class StoppedRinging(val event: AlarmStopEvent) : AlarmTrackerPostedResult()
 }
 
 /**
@@ -265,11 +266,39 @@ object AlarmNotificationTracker {
             actionTitles = actions.map { it.title?.toString().orEmpty() },
         )
 
+        return onSnapshotPosted(
+            snapshot = snapshot,
+            actionIntentProvider = { idx -> actions.getOrNull(idx)?.actionIntent },
+            nowMs = nowMs,
+        )
+    }
+
+    internal fun onSnapshotPosted(
+        snapshot: AlarmNotificationSnapshot,
+        actionIntentProvider: (Int) -> PendingIntent? = { null },
+        nowMs: Long = System.currentTimeMillis(),
+    ): AlarmTrackerPostedResult {
         return when (val result = AlarmNotificationClassifier.classify(snapshot)) {
-            AlarmNotificationClassification.Ignored -> AlarmTrackerPostedResult.Ignored
+            AlarmNotificationClassification.Ignored -> {
+                val stopped = activeAlarms.remove(snapshot.key)
+                if (stopped != null) {
+                    Log.d(TAG, "Active alarm transitioned in-place to non-ringing: ${stopped.alarmId}")
+                    AlarmTrackerPostedResult.StoppedRinging(
+                        AlarmStopEvent(alarmId = stopped.alarmId, sentAtMs = nowMs),
+                    )
+                } else {
+                    AlarmTrackerPostedResult.Ignored
+                }
+            }
 
             is AlarmNotificationClassification.Upcoming -> {
-                if (result.label.isNotBlank()) {
+                val stopped = activeAlarms.remove(snapshot.key)
+                if (stopped != null) {
+                    Log.d(TAG, "Active alarm transitioned in-place to upcoming: ${stopped.alarmId}")
+                    AlarmTrackerPostedResult.StoppedRinging(
+                        AlarmStopEvent(alarmId = stopped.alarmId, sentAtMs = nowMs),
+                    )
+                } else if (result.label.isNotBlank()) {
                     AlarmTrackerPostedResult.UpcomingLabel(result.label)
                 } else {
                     AlarmTrackerPostedResult.Ignored
@@ -277,8 +306,8 @@ object AlarmNotificationTracker {
             }
 
             is AlarmNotificationClassification.Ringing -> {
-                val snoozeIntent = result.snoozeIndex?.let { actions.getOrNull(it)?.actionIntent }
-                val dismissIntent = result.dismissIndex?.let { actions.getOrNull(it)?.actionIntent }
+                val snoozeIntent = result.snoozeIndex?.let(actionIntentProvider)
+                val dismissIntent = result.dismissIndex?.let(actionIntentProvider)
                 val alreadyActive = activeAlarms.containsKey(result.alarmId)
 
                 val entry = ActiveAlarmEntry(
@@ -296,7 +325,7 @@ object AlarmNotificationTracker {
                 } else {
                     Log.d(
                         TAG,
-                        "Detected ringing alarm id=${result.alarmId}, pkg=${sbn.packageName}, " +
+                        "Detected ringing alarm id=${result.alarmId}, pkg=${snapshot.packageName}, " +
                             "label='${result.label}', canSnooze=${snoozeIntent != null}, canDismiss=${dismissIntent != null}",
                     )
                     AlarmTrackerPostedResult.NewRinging(
@@ -324,9 +353,13 @@ object AlarmNotificationTracker {
     }
 
     fun executeAction(context: Context, command: AlarmActionCommand): Boolean {
-        val entry = activeAlarms[command.alarmId] ?: activeAlarms.values.firstOrNull()
+        val entry = if (command.alarmId.isNotBlank()) {
+            activeAlarms[command.alarmId]
+        } else {
+            activeAlarms.values.firstOrNull()
+        }
         if (entry == null) {
-            Log.w(TAG, "No active ringing alarm cached for action=${command.action}, id=${command.alarmId}")
+            Log.w(TAG, "No matching active ringing alarm cached for action=${command.action}, id=${command.alarmId}")
             return false
         }
 

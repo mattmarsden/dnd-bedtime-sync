@@ -64,9 +64,22 @@ class DNDSyncListenerService : WearableListenerService() {
                 }
             }
             SyncPaths.ALARM_ACTION_PATH -> {
+                val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+                val alarmSync = prefs.getBoolean(
+                    PreferenceKeys.AlarmSync.key,
+                    PreferenceKeys.AlarmSync.defaultValue,
+                )
+                if (!alarmSync) {
+                    Log.d(TAG, "Ignoring watch alarm action because alarm sync is disabled")
+                    return
+                }
                 val command = AlarmActionCommand.fromByteArray(messageEvent.data)
                 if (command == null) {
                     Log.w(TAG, "Received malformed alarm action payload from watch")
+                    return
+                }
+                if (!command.isFresh()) {
+                    Log.w(TAG, "Ignoring stale alarm action command sentAtMs=${command.sentAtMs}")
                     return
                 }
                 Log.d(TAG, "Received alarm action from watch: ${command.action} for ${command.alarmId}")
