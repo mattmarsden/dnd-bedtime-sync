@@ -109,11 +109,11 @@ All sync preferences are managed in the **Phone** app and automatically replicat
 - **UI Design Guidelines:** See [`docs/UI_DESIGN_GUIDELINES.md`](docs/UI_DESIGN_GUIDELINES.md) for Phone & Watch layout standards, copy rules, and visual regression testing practices.
 - **Signing Requirement:** Play Services Wearable Data Layer requires both `:mobile` and `:wear` APKs to be signed with the **same keystore** and share the same `applicationId`.
 - **Single-Source Versioning:** Both modules read `VERSION_NAME` and `VERSION_CODE` from [`version.properties`](version.properties).
-- **Recording Changes (Changie):** User-facing changes are tracked as individual fragments under `.changes/unreleased/` using [Changie](https://changie.dev/) instead of editing `CHANGELOG.md` directly:
+- **Recording Changes (Changie):** Both user-facing changes (`Breaking Changes`, `Added`, `Changed`, `Fixed`, etc.) and internal/build/CI changes (`Technical`) are tracked as individual fragments under `.changes/unreleased/` using [Changie](https://changie.dev/) instead of editing `CHANGELOG.md` directly:
   ```bash
   changie new
   ```
-  PRs modifying app modules (`mobile/`, `wear/`, or `common/`) are checked in CI for a change fragment (add the `skip-changelog` label for internal-only changes).
+  PRs modifying app modules, Gradle config, scripts, or CI workflows are checked for a change fragment (use `Technical` for internal changes, or add the `skip-changelog` label for trivial edits).
 - **Preparing a Release:**
   - **Locally:** Run `./scripts/bump-version.sh` (defaults to `auto` SemVer based on unreleased fragments, or pass `major|minor|patch|X.Y.Z`). This batches `.changes/unreleased/*.yaml` into `.changes/vX.Y.Z.md`, regenerates [`CHANGELOG.md`](CHANGELOG.md), and bumps `VERSION_NAME` and `VERSION_CODE` in [`version.properties`](version.properties).
   - **Via GitHub Actions:** Run the **Prepare Release PR** workflow (`workflow_dispatch`) to batch changes and open a `release/vX.Y.Z` pull request automatically.
