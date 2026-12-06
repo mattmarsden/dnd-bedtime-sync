@@ -1,0 +1,3 @@
+kind: Changed
+body: '**Vibrate Watch on Sync Enabled by Default:** Updated `WatchVibrate` so subtle haptic feedback on synced DND/Bedtime updates is enabled by default on fresh installs and after resetting settings to defaults.'
+time: 2026-12-05T04:58:02.000000000-08:00

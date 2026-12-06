@@ -9,12 +9,15 @@
     <string name="action_sync_now">Sync now</string>
     <string name="mode_dnd_label">DND</string>
     <string name="mode_bedtime_label">Bedtime</string>
+    <string name="next_alarm_title">Next: %1$s</string>
+    <string name="next_alarm_none">No upcoming alarm</string>
+    <string name="next_alarm_synced">Synced</string>
     <string name="state_active">Active</string>
     <string name="state_off">Off</string>
 
     <!-- Permission Banner & Footer -->
     <string name="permission_banner_title">Notification Access Required</string>
-    <string name="permission_banner_desc">Tap to grant access so DND and Bedtime changes can sync.</string>
+    <string name="permission_banner_desc">Tap to grant access so DND, Bedtime, and Alarm changes can sync.</string>
     <string name="footer_permission_active">Notification access active</string>
     <string name="footer_permission_needed">Permission needed</string>
 
@@ -33,6 +36,9 @@
     <string name="sync_dnd_as_bedtime_title">Trigger Bedtime on DND</string>
     <string name="sync_dnd_as_bedtime_desc">Fallback for Android 15/16 Modes or phones without Digital Wellbeing</string>
 
+    <string name="sync_alarm_title">Sync alarms to watch</string>
+    <string name="sync_alarm_desc">Syncs next alarm time and mirrors ringing alarms with Snooze &amp; Dismiss swipe controls</string>
+
     <!-- Watch -> Phone Preferences -->
     <string name="watch_sync_dnd_title">Sync watch DND to phone</string>
     <string name="watch_sync_dnd_active_desc">2-way DND sync active</string>
@@ -42,7 +48,19 @@
     <string name="watch_vibrate_title">Vibrate watch on sync</string>
     <string name="watch_vibrate_desc">Single subtle haptic click when watch state updates</string>
 
+    <string name="watch_alarm_vibrate_title">Vibrate watch on alarm</string>
+    <string name="watch_alarm_vibrate_desc">Buzzes watch wrist even during DND or Bedtime Mode</string>
+
+    <string name="watch_alarm_sound_title">Play alarm sound on watch</string>
+    <string name="watch_alarm_sound_desc">Also ring through watch speaker (off by default for vibrate-only)</string>
+
+    <!-- Reset to Defaults -->
+    <string name="reset_to_defaults_button">Reset to defaults</string>
+    <string name="reset_to_defaults_title">Reset settings to defaults?</string>
+    <string name="reset_to_defaults_desc">This restores all sync and feedback toggles to their default values and syncs them to your watch.</string>
+    <string name="reset_to_defaults_confirm">Reset</string>
+
     <!-- Permission Dialog -->
     <string name="notifications_permission_title">Notification Permission</string>
-    <string name="about_notification_permission_desc">This app reads and updates Do Not Disturb and Bedtime status using Notification Access so those modes stay synced with your watch.</string>
+    <string name="about_notification_permission_desc">This app reads and updates Do Not Disturb, Bedtime, and ringing alarm notifications using Notification Access so they stay synced with your watch.</string>
 </resources>

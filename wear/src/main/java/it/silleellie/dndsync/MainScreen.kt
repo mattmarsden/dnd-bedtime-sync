@@ -7,10 +7,16 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +67,7 @@ import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.Wearable
 import com.google.android.horologist.annotations.ExperimentalHorologistApi
+import it.silleellie.dndsync.shared.PreferenceKeys
 import it.silleellie.dndsync.shared.SyncMetaKeys
 import it.silleellie.dndsync.shared.sync.SyncPaths
 import it.silleellie.dndsync.shared.sync.SyncStatusFormatter
@@ -71,6 +78,7 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.util.Date
 
 private val ConnectedContainer = Color(0xFF284777)
 private val ConnectedContent = Color(0xFFD7E3FF)
@@ -81,6 +89,7 @@ private val GrantedSecondary = Color(0xFFB8DEC4)
 private val DeniedTint = Color(0xFFFFB4AB)
 private val DeniedSecondary = Color(0xFFF5B8B0)
 private val StatusChipBackground = Color(0xFF1F2228)
+private val AlarmAccentBlue = Color(0xFFA8C7FA)
 
 data class WatchUiState(
     val phoneName: String = "Paired Phone",
@@ -89,8 +98,15 @@ data class WatchUiState(
     val lastSyncedText: String = "Synced just now",
     val liveDndActive: Boolean = false,
     val liveBedtimeActive: Boolean = false,
+    val alarmSyncEnabled: Boolean = false,
+    val nextAlarmTimeText: String? = null,
+    val nextAlarmSubtitle: String = "",
     val dndPermissionGranted: Boolean = true,
     val secureSettingsPermissionGranted: Boolean = true,
+    val showNotificationsPermission: Boolean = false,
+    val notificationsPermissionGranted: Boolean = true,
+    val showFullScreenIntentPermission: Boolean = false,
+    val fullScreenIntentGranted: Boolean = true,
     val versionName: String = BuildConfig.VERSION_NAME,
 )
 
@@ -103,6 +119,8 @@ fun MainScreen(context: Context) {
 
     var dndPermissionGranted by remember { mutableStateOf(checkDNDPermission(context)) }
     var secureSettingsPermissionGranted by remember { mutableStateOf(checkSecureSettingsPermission(context)) }
+    var notificationsPermissionGranted by remember { mutableStateOf(checkNotificationsPermission(context)) }
+    var fullScreenIntentGranted by remember { mutableStateOf(checkFullScreenIntentPermission(context)) }
     var isConnected by remember { mutableStateOf(false) }
     var pairedPhoneName by remember {
         mutableStateOf(prefs.getString(SyncMetaKeys.PAIRED_NODE_NAME, null) ?: defaultPhoneName)
@@ -110,14 +128,34 @@ fun MainScreen(context: Context) {
     var lastSyncedAtMs by remember { mutableLongStateOf(prefs.getLong(SyncMetaKeys.LAST_SYNCED_AT_MS, 0L)) }
     var liveDndActive by remember { mutableStateOf(readWatchDndActive(context)) }
     var liveBedtimeActive by remember { mutableStateOf(readWatchBedtimeActive(context)) }
+    var alarmSyncEnabled by remember {
+        mutableStateOf(prefs.getBoolean(PreferenceKeys.AlarmSync.key, PreferenceKeys.AlarmSync.defaultValue))
+    }
+    var nextAlarmTriggerAtMs by remember {
+        mutableLongStateOf(prefs.getLong(SyncMetaKeys.NEXT_ALARM_TRIGGER_MS, 0L))
+    }
+    var nextAlarmLabel by remember {
+        mutableStateOf(prefs.getString(SyncMetaKeys.NEXT_ALARM_LABEL, "") ?: "")
+    }
     var isSyncing by remember { mutableStateOf(false) }
 
     fun refreshLocalStatus() {
         dndPermissionGranted = checkDNDPermission(context)
         secureSettingsPermissionGranted = checkSecureSettingsPermission(context)
+        notificationsPermissionGranted = checkNotificationsPermission(context)
+        fullScreenIntentGranted = checkFullScreenIntentPermission(context)
         lastSyncedAtMs = prefs.getLong(SyncMetaKeys.LAST_SYNCED_AT_MS, 0L)
         liveDndActive = readWatchDndActive(context)
         liveBedtimeActive = readWatchBedtimeActive(context)
+        alarmSyncEnabled = prefs.getBoolean(PreferenceKeys.AlarmSync.key, PreferenceKeys.AlarmSync.defaultValue)
+        nextAlarmTriggerAtMs = prefs.getLong(SyncMetaKeys.NEXT_ALARM_TRIGGER_MS, 0L)
+        nextAlarmLabel = prefs.getString(SyncMetaKeys.NEXT_ALARM_LABEL, "") ?: ""
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsPermissionGranted = granted
     }
 
     fun applyCapability(info: CapabilityInfo) {
@@ -155,8 +193,12 @@ fun MainScreen(context: Context) {
         capabilityClient.addListener(capListener, SyncPaths.CAPABILITY_NAME)
 
         val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == SyncMetaKeys.LAST_SYNCED_AT_MS) {
-                refreshLocalStatus()
+            when (key) {
+                SyncMetaKeys.LAST_SYNCED_AT_MS,
+                SyncMetaKeys.NEXT_ALARM_TRIGGER_MS,
+                SyncMetaKeys.NEXT_ALARM_LABEL,
+                PreferenceKeys.AlarmSync.key,
+                -> refreshLocalStatus()
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
@@ -167,16 +209,57 @@ fun MainScreen(context: Context) {
         }
     }
 
+    val systemTimeFormatter: (Long) -> String = { ts ->
+        DateFormat.getTimeFormat(context).format(Date(ts))
+    }
+    val nowMs = System.currentTimeMillis()
+    val hasUpcomingAlarm = nextAlarmTriggerAtMs > nowMs
+    val nextAlarmTimeText = if (hasUpcomingAlarm) {
+        SyncStatusFormatter.formatNextAlarmShort(
+            triggerAtMs = nextAlarmTriggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = systemTimeFormatter,
+        )
+    } else {
+        null
+    }
+    val nextAlarmSubtitle = if (hasUpcomingAlarm) {
+        val dayAndTime = SyncStatusFormatter.formatNextAlarm(
+            triggerAtMs = nextAlarmTriggerAtMs,
+            nowMs = nowMs,
+            timeFormatter = systemTimeFormatter,
+        )
+        val dayPrefix = dayAndTime.substringBefore(" · ", "")
+        when {
+            dayPrefix.isNotBlank() && nextAlarmLabel.isNotBlank() -> "$dayPrefix · $nextAlarmLabel"
+            nextAlarmLabel.isNotBlank() -> nextAlarmLabel
+            dayPrefix.isNotBlank() -> dayPrefix
+            else -> ""
+        }
+    } else {
+        ""
+    }
+
     WatchMainScreenContent(
         state = WatchUiState(
             phoneName = pairedPhoneName,
             isConnected = isConnected,
             isSyncing = isSyncing,
-            lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
+            lastSyncedText = SyncStatusFormatter.formatLastSynced(
+                lastSyncedAtMs = lastSyncedAtMs,
+                timeFormatter = systemTimeFormatter,
+            ),
             liveDndActive = liveDndActive,
             liveBedtimeActive = liveBedtimeActive,
+            alarmSyncEnabled = alarmSyncEnabled,
+            nextAlarmTimeText = nextAlarmTimeText,
+            nextAlarmSubtitle = nextAlarmSubtitle,
             dndPermissionGranted = dndPermissionGranted,
             secureSettingsPermissionGranted = secureSettingsPermissionGranted,
+            showNotificationsPermission = alarmSyncEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+            notificationsPermissionGranted = notificationsPermissionGranted,
+            showFullScreenIntentPermission = alarmSyncEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            fullScreenIntentGranted = fullScreenIntentGranted,
         ),
         onSyncClick = {
             coroutineScope.launch {
@@ -201,6 +284,18 @@ fun MainScreen(context: Context) {
                 openSetupGuideOnPhone(coroutineScope, context)
             }
         },
+        onNotificationsPermissionClick = {
+            refreshLocalStatus()
+            if (!notificationsPermissionGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        onFullScreenIntentPermissionClick = {
+            refreshLocalStatus()
+            if (!fullScreenIntentGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                openFullScreenIntentSettings(coroutineScope, context)
+            }
+        },
     )
 }
 
@@ -212,6 +307,8 @@ fun WatchMainScreenContent(
     onSyncClick: () -> Unit = {},
     onDndPermissionClick: () -> Unit = {},
     onSecureSettingsPermissionClick: () -> Unit = {},
+    onNotificationsPermissionClick: () -> Unit = {},
+    onFullScreenIntentPermissionClick: () -> Unit = {},
 ) {
     Page(timeSource = timeSource) {
         item {
@@ -232,6 +329,14 @@ fun WatchMainScreenContent(
                 bedtimeActive = state.liveBedtimeActive,
                 onSyncClick = onSyncClick,
             )
+        }
+        if (state.alarmSyncEnabled) {
+            item {
+                WatchNextAlarmCard(
+                    nextAlarmTimeText = state.nextAlarmTimeText,
+                    nextAlarmSubtitle = state.nextAlarmSubtitle,
+                )
+            }
         }
         item {
             Text(
@@ -256,6 +361,28 @@ fun WatchMainScreenContent(
                 iconRes = if (state.secureSettingsPermissionGranted) R.drawable.lock else R.drawable.no_encryption,
                 onClick = onSecureSettingsPermissionClick,
             )
+        }
+        if (state.showNotificationsPermission) {
+            item {
+                PermissionChip(
+                    title = stringResource(R.string.notifications_permission_title),
+                    granted = state.notificationsPermissionGranted,
+                    deniedSubtitleRes = R.string.tap_to_grant,
+                    iconRes = R.drawable.notifications_active,
+                    onClick = onNotificationsPermissionClick,
+                )
+            }
+        }
+        if (state.showFullScreenIntentPermission) {
+            item {
+                PermissionChip(
+                    title = stringResource(R.string.fsi_permission_title),
+                    granted = state.fullScreenIntentGranted,
+                    deniedSubtitleRes = R.string.tap_to_grant,
+                    iconRes = R.drawable.alarm,
+                    onClick = onFullScreenIntentPermissionClick,
+                )
+            }
         }
         item {
             Text(
@@ -425,10 +552,74 @@ private fun WatchModeReadout(
 }
 
 @Composable
+private fun WatchNextAlarmCard(
+    nextAlarmTimeText: String?,
+    nextAlarmSubtitle: String,
+) {
+    val hasUpcoming = !nextAlarmTimeText.isNullOrBlank()
+    val primaryText = if (hasUpcoming) {
+        stringResource(R.string.next_alarm_title, nextAlarmTimeText!!)
+    } else {
+        stringResource(R.string.next_alarm_none)
+    }
+    val secondaryText = if (hasUpcoming) nextAlarmSubtitle else ""
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(StatusChipBackground)
+            .border(
+                width = 1.dp,
+                color = if (hasUpcoming) AlarmAccentBlue.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(50),
+            )
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(AlarmAccentBlue.copy(alpha = if (hasUpcoming) 0.18f else 0.08f)),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.alarm),
+                contentDescription = null,
+                tint = if (hasUpcoming) AlarmAccentBlue else Color(0xFF9AA0A6),
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = primaryText,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (secondaryText.isNotEmpty()) {
+                Text(
+                    text = secondaryText,
+                    color = AlarmAccentBlue,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PermissionChip(
     title: String,
     granted: Boolean,
     iconRes: Int,
+    deniedSubtitleRes: Int = R.string.tap_for_adb_guide,
     onClick: () -> Unit,
 ) {
     Chip(
@@ -444,7 +635,7 @@ private fun PermissionChip(
         },
         secondaryLabel = {
             Text(
-                text = stringResource(if (granted) R.string.granted else R.string.tap_for_adb_guide),
+                text = stringResource(if (granted) R.string.granted else deniedSubtitleRes),
                 color = if (granted) GrantedSecondary else DeniedSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -472,6 +663,43 @@ fun checkSecureSettingsPermission(context: Context): Boolean {
         context,
         Manifest.permission.WRITE_SECURE_SETTINGS,
     ) == PackageManager.PERMISSION_GRANTED
+}
+
+fun checkNotificationsPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+}
+
+fun checkFullScreenIntentPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        notificationManager.canUseFullScreenIntent()
+    } else {
+        true
+    }
+}
+
+private fun openFullScreenIntentSettings(coroutineScope: CoroutineScope, context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        try {
+            val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            return
+        } catch (e: Exception) {
+            Log.w("WearMainScreen", "Full-screen intent settings screen unavailable on watch; opening phone guide", e)
+        }
+    }
+    openSetupGuideOnPhone(coroutineScope, context)
 }
 
 private fun readWatchDndActive(context: Context): Boolean {

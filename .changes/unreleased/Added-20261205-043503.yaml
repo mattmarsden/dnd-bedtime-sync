@@ -1,0 +1,3 @@
+kind: Added
+body: '**Next Phone Alarm Watch Face Complication:** Added `NextAlarmComplicationService` (`SHORT_TEXT` and `LONG_TEXT`) so your paired phone''s next alarm can be displayed on any Wear OS watch face slot, with automatic `TimeRange` expiration if the watch is offline when the alarm passes.'
+time: 2026-12-05T04:35:03.000000000-08:00

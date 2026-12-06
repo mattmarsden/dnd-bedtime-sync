@@ -64,6 +64,54 @@ class WatchMainScreenScreenshotTest {
         )
     }
 
+    @Test
+    fun wear_alarm_sync_enabled() {
+        captureState(
+            WatchUiState(
+                phoneName = "Google Pixel 11 Pro XL",
+                isConnected = true,
+                isSyncing = false,
+                lastSyncedText = "Synced just now",
+                liveDndActive = false,
+                liveBedtimeActive = false,
+                alarmSyncEnabled = true,
+                nextAlarmTimeText = "7:00 AM",
+                nextAlarmSubtitle = "Tomorrow · Wake up",
+                dndPermissionGranted = true,
+                secureSettingsPermissionGranted = true,
+                showNotificationsPermission = true,
+                notificationsPermissionGranted = true,
+                showFullScreenIntentPermission = true,
+                fullScreenIntentGranted = true,
+                versionName = "4.0.0",
+            ),
+        )
+    }
+
+    @Test
+    fun wear_alarm_sync_no_alarm() {
+        captureState(
+            WatchUiState(
+                phoneName = "Google Pixel 11 Pro XL",
+                isConnected = true,
+                isSyncing = false,
+                lastSyncedText = "Synced just now",
+                liveDndActive = false,
+                liveBedtimeActive = false,
+                alarmSyncEnabled = true,
+                nextAlarmTimeText = null,
+                nextAlarmSubtitle = "",
+                dndPermissionGranted = true,
+                secureSettingsPermissionGranted = true,
+                showNotificationsPermission = true,
+                notificationsPermissionGranted = false,
+                showFullScreenIntentPermission = true,
+                fullScreenIntentGranted = false,
+                versionName = "4.0.0",
+            ),
+        )
+    }
+
     private fun captureState(state: WatchUiState) {
         // Pause main clock so Modifier.basicMarquee() renders deterministically without hanging idle wait
         composeTestRule.mainClock.autoAdvance = false

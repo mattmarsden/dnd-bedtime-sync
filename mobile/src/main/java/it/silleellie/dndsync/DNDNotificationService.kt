@@ -1,8 +1,14 @@
 package it.silleellie.dndsync
 
+import android.app.AlarmManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
 import it.silleellie.dndsync.shared.PreferenceKeys
 import it.silleellie.dndsync.shared.SyncMetaKeys
@@ -16,10 +22,67 @@ import kotlinx.coroutines.launch
 
 class DNDNotificationService : NotificationListenerService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var nextAlarmReceiverRegistered = false
+
+    private val nextAlarmChangedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED) return
+            val prefs = PreferenceManager.getDefaultSharedPreferences(this@DNDNotificationService)
+            val alarmSync = prefs.getBoolean(
+                PreferenceKeys.AlarmSync.key,
+                PreferenceKeys.AlarmSync.defaultValue,
+            )
+            if (!alarmSync) return
+            Log.d(TAG, "ACTION_NEXT_ALARM_CLOCK_CHANGED received; publishing alarm state")
+            serviceScope.launch {
+                PhoneSyncClient.publishAlarmState(this@DNDNotificationService, prefs)
+            }
+        }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        registerNextAlarmReceiver()
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        if (prefs.getBoolean(PreferenceKeys.AlarmSync.key, PreferenceKeys.AlarmSync.defaultValue)) {
+            serviceScope.launch {
+                PhoneSyncClient.publishAlarmState(this@DNDNotificationService, prefs)
+            }
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        unregisterNextAlarmReceiver()
+        super.onListenerDisconnected()
+    }
 
     override fun onDestroy() {
+        unregisterNextAlarmReceiver()
+        AlarmNotificationTracker.clear()
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun registerNextAlarmReceiver() {
+        if (nextAlarmReceiverRegistered) return
+        val filter = IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+        ContextCompat.registerReceiver(
+            this,
+            nextAlarmChangedReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        nextAlarmReceiverRegistered = true
+    }
+
+    private fun unregisterNextAlarmReceiver() {
+        if (!nextAlarmReceiverRegistered) return
+        try {
+            unregisterReceiver(nextAlarmChangedReceiver)
+        } catch (e: IllegalArgumentException) {
+            Log.d(TAG, "Next-alarm receiver already unregistered")
+        }
+        nextAlarmReceiverRegistered = false
     }
 
     private fun isWindDownNotification(sbn: StatusBarNotification): Boolean {
@@ -28,8 +91,46 @@ class DNDNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!isWindDownNotification(sbn)) return
+        if (isWindDownNotification(sbn)) {
+            handleWindDownPosted(sbn)
+            return
+        }
 
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val alarmSync = prefs.getBoolean(
+            PreferenceKeys.AlarmSync.key,
+            PreferenceKeys.AlarmSync.defaultValue,
+        )
+        if (!alarmSync) return
+
+        when (val result = AlarmNotificationTracker.onNotificationPosted(sbn)) {
+            is AlarmTrackerPostedResult.NewRinging -> {
+                serviceScope.launch {
+                    PhoneSyncClient.sendAlarmRing(this@DNDNotificationService, result.event)
+                }
+            }
+            is AlarmTrackerPostedResult.UpcomingLabel -> {
+                serviceScope.launch {
+                    PhoneSyncClient.publishAlarmState(
+                        context = this@DNDNotificationService,
+                        prefs = prefs,
+                        labelOverride = result.label,
+                    )
+                }
+            }
+            is AlarmTrackerPostedResult.StoppedRinging -> {
+                serviceScope.launch {
+                    PhoneSyncClient.sendAlarmStop(this@DNDNotificationService, result.event)
+                    PhoneSyncClient.publishAlarmState(this@DNDNotificationService, prefs)
+                }
+            }
+            AlarmTrackerPostedResult.UpdatedRinging,
+            AlarmTrackerPostedResult.Ignored,
+            -> Unit
+        }
+    }
+
+    private fun handleWindDownPosted(sbn: StatusBarNotification) {
         val actions = sbn.notification.actions
         val actionCount = actions?.size ?: 0
         val newBedtimeState = when (actionCount) {
@@ -60,8 +161,24 @@ class DNDNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (!isWindDownNotification(sbn)) return
+        if (isWindDownNotification(sbn)) {
+            handleWindDownRemoved()
+            return
+        }
 
+        val stopEvent = AlarmNotificationTracker.onNotificationRemoved(sbn.key)
+        if (stopEvent != null) {
+            val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+            serviceScope.launch {
+                PhoneSyncClient.sendAlarmStop(this@DNDNotificationService, stopEvent)
+                if (prefs.getBoolean(PreferenceKeys.AlarmSync.key, PreferenceKeys.AlarmSync.defaultValue)) {
+                    PhoneSyncClient.publishAlarmState(this@DNDNotificationService, prefs)
+                }
+            }
+        }
+    }
+
+    private fun handleWindDownRemoved() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         prefs.edit().putInt(SyncMetaKeys.LAST_PHONE_BEDTIME_STATE, SyncValues.BEDTIME_OFF).apply()
 

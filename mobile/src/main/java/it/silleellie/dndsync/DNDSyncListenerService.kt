@@ -10,6 +10,7 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import it.silleellie.dndsync.shared.PreferenceKeys
 import it.silleellie.dndsync.shared.SyncMetaKeys
+import it.silleellie.dndsync.shared.sync.AlarmActionCommand
 import it.silleellie.dndsync.shared.sync.SyncEchoGuard
 import it.silleellie.dndsync.shared.sync.SyncPaths
 import it.silleellie.dndsync.shared.sync.SyncValues
@@ -45,22 +46,49 @@ class DNDSyncListenerService : WearableListenerService() {
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
-        if (messageEvent.path == SyncPaths.SYNC_REQUEST_PATH) {
-            Log.d(TAG, "Received sync request from watch")
-            val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-            val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            val currentFilter = notificationManager.currentInterruptionFilter
-            serviceScope.launch {
-                PhoneSyncClient.publishConfig(this@DNDSyncListenerService, prefs)
-                PhoneSyncClient.publishPhoneState(
-                    context = this@DNDSyncListenerService,
-                    prefs = prefs,
-                    dndFilter = currentFilter,
-                    forceTimestamp = true,
-                )
+        when (messageEvent.path) {
+            SyncPaths.SYNC_REQUEST_PATH -> {
+                Log.d(TAG, "Received sync request from watch")
+                val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+                val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                val currentFilter = notificationManager.currentInterruptionFilter
+                serviceScope.launch {
+                    PhoneSyncClient.publishConfig(this@DNDSyncListenerService, prefs)
+                    PhoneSyncClient.publishPhoneState(
+                        context = this@DNDSyncListenerService,
+                        prefs = prefs,
+                        dndFilter = currentFilter,
+                        forceTimestamp = true,
+                    )
+                    PhoneSyncClient.publishAlarmState(this@DNDSyncListenerService, prefs)
+                }
             }
-        } else {
-            super.onMessageReceived(messageEvent)
+            SyncPaths.ALARM_ACTION_PATH -> {
+                val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+                val alarmSync = prefs.getBoolean(
+                    PreferenceKeys.AlarmSync.key,
+                    PreferenceKeys.AlarmSync.defaultValue,
+                )
+                if (!alarmSync) {
+                    Log.d(TAG, "Ignoring watch alarm action because alarm sync is disabled")
+                    return
+                }
+                val command = AlarmActionCommand.fromByteArray(messageEvent.data)
+                if (command == null) {
+                    Log.w(TAG, "Received malformed alarm action payload from watch")
+                    return
+                }
+                if (!command.isFresh()) {
+                    Log.w(TAG, "Ignoring stale alarm action command sentAtMs=${command.sentAtMs}")
+                    return
+                }
+                Log.d(TAG, "Received alarm action from watch: ${command.action} for ${command.alarmId}")
+                val executed = AlarmNotificationTracker.executeAction(this, command)
+                if (!executed) {
+                    Log.w(TAG, "Could not execute watch alarm action=${command.action}")
+                }
+            }
+            else -> super.onMessageReceived(messageEvent)
         }
     }
 

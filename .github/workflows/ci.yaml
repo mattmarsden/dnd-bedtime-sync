@@ -42,7 +42,7 @@ jobs:
           ./scripts/extract-release-notes.sh "$VERSION_NAME" > /dev/null
 
       - name: Run unit tests
-        run: ./gradlew --no-daemon :common:test
+        run: ./gradlew --no-daemon :common:test :mobile:testDebugUnitTest
 
       - name: Assemble debug APKs
         run: ./gradlew --no-daemon :mobile:assembleDebug :wear:assembleDebug

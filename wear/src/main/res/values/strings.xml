@@ -16,8 +16,33 @@
     <string name="setup_status_header">Setup Status</string>
     <string name="granted">Granted</string>
     <string name="tap_for_adb_guide">Tap for ADB Guide</string>
+    <string name="tap_to_grant">Tap to grant</string>
     <string name="dnd_permission_title">DND Access</string>
     <string name="secure_settings_permission_title">Bedtime (Secure)</string>
+    <string name="notifications_permission_title">Notifications</string>
+    <string name="fsi_permission_title">Full-Screen Alarms</string>
+
+    <!-- Next Alarm & Complication -->
+    <string name="next_alarm_title">Next: %1$s</string>
+    <string name="next_alarm_none">No upcoming alarm</string>
+    <string name="complication_next_alarm_label">Next Phone Alarm</string>
+    <string name="complication_next_alarm_desc">Next alarm synced from paired phone</string>
+    <string name="complication_no_alarm_short">--:--</string>
+    <string name="complication_no_alarm_long">No alarm</string>
+
+    <!-- Alarm Ringing UI & Notification -->
+    <string name="alarm_channel_name">Phone Alarm Sync</string>
+    <string name="alarm_channel_desc">Alerts on watch when a phone alarm rings</string>
+    <string name="alarm_default_label">Alarm</string>
+    <string name="alarm_action_snooze">Snooze</string>
+    <string name="alarm_action_dismiss">Dismiss</string>
+    <string name="alarm_hint_both">Snooze · Dismiss</string>
+    <string name="alarm_release_snooze">Release to Snooze</string>
+    <string name="alarm_release_dismiss">Release to Dismiss</string>
+    <string name="alarm_confirmed_snoozed">Snoozed</string>
+    <string name="alarm_confirmed_snoozed_sub">Sent to phone</string>
+    <string name="alarm_confirmed_dismissed">Dismissed</string>
+    <string name="alarm_confirmed_dismissed_sub">Phone alarm turned off</string>
 
     <!-- RemoteActivityHelper feedback -->
     <string name="link_opened_on_phone">Setup guide opened on phone</string>
