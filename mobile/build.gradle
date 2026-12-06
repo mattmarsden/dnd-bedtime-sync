@@ -14,6 +14,13 @@ base {
     archivesName = "dndsync-mobile-v${appVersionName}"
 }
 
+def releaseKeystorePath = providers.environmentVariable('ANDROID_SIGNING_KEYSTORE_PATH').orNull?.trim()
+def releaseKeyAlias = providers.environmentVariable('ANDROID_SIGNING_KEY_ALIAS').orNull?.trim()
+def releaseStorePassword = providers.environmentVariable('ANDROID_SIGNING_STORE_PASSWORD').orNull
+def releaseKeyPassword = providers.environmentVariable('ANDROID_SIGNING_KEY_PASSWORD').orNull
+def hasReleaseSigning = [releaseKeystorePath, releaseKeyAlias, releaseStorePassword, releaseKeyPassword]
+        .every { it != null && !it.isEmpty() }
+
 android {
     signingConfigs {
         debugging {
@@ -21,6 +28,14 @@ android {
             keyAlias 'androiddebugkey'
             storePassword 'android'
             keyPassword 'android'
+        }
+        if (hasReleaseSigning) {
+            release {
+                storeFile rootProject.file(releaseKeystorePath)
+                keyAlias releaseKeyAlias
+                storePassword releaseStorePassword
+                keyPassword releaseKeyPassword
+            }
         }
     }
     compileSdk 35
@@ -43,8 +58,9 @@ android {
             signingConfig signingConfigs.debugging
         }
         release {
-            signingConfig signingConfigs.debugging
-            minifyEnabled false
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debugging
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

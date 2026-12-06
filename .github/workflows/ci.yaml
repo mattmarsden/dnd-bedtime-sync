@@ -23,9 +23,6 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Install Changie
         uses: miniscruff/changie-action@v3
         with:
@@ -45,10 +42,10 @@ jobs:
           ./scripts/extract-release-notes.sh "$VERSION_NAME" > /dev/null
 
       - name: Run unit tests
-        run: ./gradlew :common:test
+        run: ./gradlew --no-daemon :common:test
 
       - name: Assemble debug APKs
-        run: ./gradlew :mobile:assembleDebug :wear:assembleDebug
+        run: ./gradlew --no-daemon :mobile:assembleDebug :wear:assembleDebug
 
       - name: Upload debug APKs
         uses: actions/upload-artifact@v6
