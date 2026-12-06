@@ -54,6 +54,8 @@ import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.TimeSource
+import androidx.wear.compose.material.TimeTextDefaults
 import androidx.wear.remote.interactions.RemoteActivityHelper
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
@@ -79,6 +81,18 @@ private val GrantedSecondary = Color(0xFFB8DEC4)
 private val DeniedTint = Color(0xFFFFB4AB)
 private val DeniedSecondary = Color(0xFFF5B8B0)
 private val StatusChipBackground = Color(0xFF1F2228)
+
+data class WatchUiState(
+    val phoneName: String = "Paired Phone",
+    val isConnected: Boolean = true,
+    val isSyncing: Boolean = false,
+    val lastSyncedText: String = "Synced just now",
+    val liveDndActive: Boolean = false,
+    val liveBedtimeActive: Boolean = false,
+    val dndPermissionGranted: Boolean = true,
+    val secureSettingsPermissionGranted: Boolean = true,
+    val versionName: String = BuildConfig.VERSION_NAME,
+)
 
 @OptIn(ExperimentalHorologistApi::class)
 @Composable
@@ -153,7 +167,53 @@ fun MainScreen(context: Context) {
         }
     }
 
-    Page {
+    WatchMainScreenContent(
+        state = WatchUiState(
+            phoneName = pairedPhoneName,
+            isConnected = isConnected,
+            isSyncing = isSyncing,
+            lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
+            liveDndActive = liveDndActive,
+            liveBedtimeActive = liveBedtimeActive,
+            dndPermissionGranted = dndPermissionGranted,
+            secureSettingsPermissionGranted = secureSettingsPermissionGranted,
+        ),
+        onSyncClick = {
+            coroutineScope.launch {
+                isSyncing = true
+                try {
+                    WatchSyncClient.requestPhoneSync(context)
+                    refreshLocalStatus()
+                } finally {
+                    isSyncing = false
+                }
+            }
+        },
+        onDndPermissionClick = {
+            refreshLocalStatus()
+            if (!dndPermissionGranted) {
+                openSetupGuideOnPhone(coroutineScope, context)
+            }
+        },
+        onSecureSettingsPermissionClick = {
+            refreshLocalStatus()
+            if (!secureSettingsPermissionGranted) {
+                openSetupGuideOnPhone(coroutineScope, context)
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalHorologistApi::class)
+@Composable
+fun WatchMainScreenContent(
+    state: WatchUiState,
+    timeSource: TimeSource = TimeTextDefaults.timeSource(TimeTextDefaults.timeFormat()),
+    onSyncClick: () -> Unit = {},
+    onDndPermissionClick: () -> Unit = {},
+    onSecureSettingsPermissionClick: () -> Unit = {},
+) {
+    Page(timeSource = timeSource) {
         item {
             Text(
                 text = stringResource(R.string.app_title_short),
@@ -164,23 +224,13 @@ fun MainScreen(context: Context) {
         }
         item {
             WatchHeroStatusCard(
-                phoneName = pairedPhoneName,
-                isConnected = isConnected,
-                isSyncing = isSyncing,
-                lastSyncedText = SyncStatusFormatter.formatLastSynced(lastSyncedAtMs),
-                dndActive = liveDndActive,
-                bedtimeActive = liveBedtimeActive,
-                onSyncClick = {
-                    coroutineScope.launch {
-                        isSyncing = true
-                        try {
-                            WatchSyncClient.requestPhoneSync(context)
-                            refreshLocalStatus()
-                        } finally {
-                            isSyncing = false
-                        }
-                    }
-                },
+                phoneName = state.phoneName,
+                isConnected = state.isConnected,
+                isSyncing = state.isSyncing,
+                lastSyncedText = state.lastSyncedText,
+                dndActive = state.liveDndActive,
+                bedtimeActive = state.liveBedtimeActive,
+                onSyncClick = onSyncClick,
             )
         }
         item {
@@ -194,32 +244,22 @@ fun MainScreen(context: Context) {
         item {
             PermissionChip(
                 title = stringResource(R.string.dnd_permission_title),
-                granted = dndPermissionGranted,
-                iconRes = if (dndPermissionGranted) R.drawable.do_not_disturb_on else R.drawable.do_not_disturb_off,
-                onClick = {
-                    refreshLocalStatus()
-                    if (!dndPermissionGranted) {
-                        openSetupGuideOnPhone(coroutineScope, context)
-                    }
-                },
+                granted = state.dndPermissionGranted,
+                iconRes = if (state.dndPermissionGranted) R.drawable.do_not_disturb_on else R.drawable.do_not_disturb_off,
+                onClick = onDndPermissionClick,
             )
         }
         item {
             PermissionChip(
                 title = stringResource(R.string.secure_settings_permission_title),
-                granted = secureSettingsPermissionGranted,
-                iconRes = if (secureSettingsPermissionGranted) R.drawable.lock else R.drawable.no_encryption,
-                onClick = {
-                    refreshLocalStatus()
-                    if (!secureSettingsPermissionGranted) {
-                        openSetupGuideOnPhone(coroutineScope, context)
-                    }
-                },
+                granted = state.secureSettingsPermissionGranted,
+                iconRes = if (state.secureSettingsPermissionGranted) R.drawable.lock else R.drawable.no_encryption,
+                onClick = onSecureSettingsPermissionClick,
             )
         }
         item {
             Text(
-                text = "v${BuildConfig.VERSION_NAME}",
+                text = "v${state.versionName}",
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 color = Color(0xFF7C8089),

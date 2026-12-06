@@ -1,0 +1,91 @@
+name: UI Screenshot Diffs
+
+on:
+  push:
+    branches:
+      - master
+      - "feat/**"
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      update_baselines:
+        description: "Record fresh golden screenshots on Linux CI and commit them to this branch"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Check for existing golden baselines
+        id: baselines
+        run: |
+          MOBILE_COUNT="$(find mobile/src/test/snapshots -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
+          WEAR_COUNT="$(find wear/src/test/snapshots -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
+          if [[ "$MOBILE_COUNT" -gt 0 && "$WEAR_COUNT" -gt 0 ]]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No golden baselines found yet (mobile=$MOBILE_COUNT, wear=$WEAR_COUNT). Recording initial screenshots; run workflow_dispatch with update_baselines=true to commit them."
+          fi
+
+      - name: Record golden screenshots (baseline update or initial run)
+        if: ${{ inputs.update_baselines == true || steps.baselines.outputs.exists == 'false' }}
+        run: ./gradlew :mobile:recordRoborazziDebug :wear:recordRoborazziDebug --stacktrace
+
+      - name: Verify screenshots against golden baselines
+        if: ${{ inputs.update_baselines != true && steps.baselines.outputs.exists == 'true' }}
+        run: ./gradlew :mobile:verifyRoborazziDebug :wear:verifyRoborazziDebug --stacktrace
+
+      - name: Commit updated baselines (manual workflow_dispatch only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.update_baselines == true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mobile/src/test/snapshots wear/src/test/snapshots
+          if git diff --cached --quiet; then
+            echo "No screenshot baseline changes to commit."
+          else
+            git commit -m "test(ui): update Roborazzi screenshot baselines"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          fi
+
+      - name: Upload recorded screenshots (baseline or initial capture)
+        if: ${{ inputs.update_baselines == true || steps.baselines.outputs.exists == 'false' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: roborazzi-screenshots
+          path: |
+            mobile/src/test/snapshots/*.png
+            wear/src/test/snapshots/*.png
+          retention-days: 14
+
+      - name: Upload visual diffs and HTML report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: roborazzi-screenshot-diffs
+          path: |
+            mobile/build/outputs/roborazzi/
+            wear/build/outputs/roborazzi/
+            mobile/build/reports/roborazzi/
+            wear/build/reports/roborazzi/
+          retention-days: 14
