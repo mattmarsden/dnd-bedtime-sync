@@ -1,0 +1,3 @@
+kind: Changed
+body: '**CI & Release Workflow Hardening:** Upgraded `softprops/action-gh-release` to `@v3` (Node 24), switched CI/release Gradle steps to `--no-daemon` to eliminate orphan daemon processes, and tracked `gradlew` as executable in git.'
+time: 2026-12-06T08:25:03Z
