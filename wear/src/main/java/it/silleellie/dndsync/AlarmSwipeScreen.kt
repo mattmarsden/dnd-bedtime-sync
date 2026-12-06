@@ -94,6 +94,7 @@ fun AlarmSwipeScreen(
     uiState: WatchAlarmUiState,
     onSnooze: () -> Unit,
     onDismiss: () -> Unit,
+    fixedClockParts: Pair<String, String>? = null,
 ) {
     var dragRatio by remember { mutableFloatStateOf(0f) }
 
@@ -110,6 +111,7 @@ fun AlarmSwipeScreen(
                     onDragRatioChanged = { dragRatio = it },
                     onSnooze = onSnooze,
                     onDismiss = onDismiss,
+                    fixedClockParts = fixedClockParts,
                 )
             }
             is WatchAlarmUiState.Confirmed -> {
@@ -127,18 +129,21 @@ private fun RingingContent(
     onDragRatioChanged: (Float) -> Unit,
     onSnooze: () -> Unit,
     onDismiss: () -> Unit,
+    fixedClockParts: Pair<String, String>? = null,
 ) {
     val context = LocalContext.current
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1_000L)
+    if (fixedClockParts == null) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                delay(1_000L)
+            }
         }
     }
 
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
-    val timeParts = remember(nowMs, is24Hour) { formatClockParts(nowMs, is24Hour) }
+    val timeParts = fixedClockParts ?: remember(nowMs, is24Hour) { formatClockParts(nowMs, is24Hour) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "alarm_ring_anim")
     val glowAlpha by infiniteTransition.animateFloat(

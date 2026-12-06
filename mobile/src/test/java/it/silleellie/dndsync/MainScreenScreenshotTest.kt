@@ -82,6 +82,58 @@ class MainScreenScreenshotTest {
         )
     }
 
+    @Test
+    fun mobile_alarm_sync_enabled_dark() {
+        captureState(
+            darkTheme = true,
+            state = MobileUiState(
+                pairedWatchName = "Galaxy Watch6 Classic (7A4F)",
+                connectivityState = true,
+                permissionsGranted = true,
+                lastSyncedText = "Synced just now",
+                liveDndActive = false,
+                liveBedtimeActive = false,
+                dndSync = true,
+                bedtimeSync = true,
+                dndAsBedtime = false,
+                alarmSync = true,
+                watchSync = false,
+                watchVibrate = true,
+                watchAlarmVibrate = true,
+                watchAlarmSound = false,
+                nextAlarmTimeText = "7:00 AM",
+                nextAlarmSubtitle = "Tomorrow · Wake up",
+                versionName = "4.0.0",
+            ),
+        )
+    }
+
+    @Test
+    fun mobile_alarm_sync_no_alarm_light() {
+        captureState(
+            darkTheme = false,
+            state = MobileUiState(
+                pairedWatchName = "Galaxy Watch6 Classic (7A4F)",
+                connectivityState = true,
+                permissionsGranted = true,
+                lastSyncedText = "Synced 9:56 AM",
+                liveDndActive = false,
+                liveBedtimeActive = false,
+                dndSync = true,
+                bedtimeSync = true,
+                dndAsBedtime = false,
+                alarmSync = true,
+                watchSync = false,
+                watchVibrate = true,
+                watchAlarmVibrate = true,
+                watchAlarmSound = true,
+                nextAlarmTimeText = null,
+                nextAlarmSubtitle = "",
+                versionName = "4.0.0",
+            ),
+        )
+    }
+
     private fun captureState(darkTheme: Boolean, state: MobileUiState) {
         // Pause main clock so Modifier.basicMarquee() renders deterministically without hanging idle wait
         composeTestRule.mainClock.autoAdvance = false
