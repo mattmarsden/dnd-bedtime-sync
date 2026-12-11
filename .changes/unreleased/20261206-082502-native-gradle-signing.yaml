@@ -1,3 +1,0 @@
-kind: Changed
-body: '**Native Gradle Release Signing:** Migrated release APK signing from the third-party Node 20 signing action to native Gradle `signingConfigs` driven by CI secrets, with automatic fallback to the repository debug keystore.'
-time: 2026-12-06T08:25:02Z

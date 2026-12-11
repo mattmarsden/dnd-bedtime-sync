@@ -1,3 +1,0 @@
-kind: Added
-body: '**Reset to Defaults (Phone App):** Added a **Reset to defaults** action with confirmation dialog in the mobile companion app to restore all sync and feedback toggles to their default values and immediately reconcile config and alarm state with the watch.'
-time: 2026-12-05T04:58:01.000000000-08:00

@@ -1,3 +1,0 @@
-kind: Added
-body: '**Unit & Screenshot Tests (`:common`, `:mobile` & `:wear`):** Added 13 unit tests covering alarm sync config/state models, versioned binary payload round-trips, clock-skew freshness guards, next-alarm time formatting, and ringing vs. upcoming/snoozing alarm notification classification across Google Clock and third-party clock apps, plus 8 Roborazzi screenshot tests covering Phone & Watch Alarm Sync states and the full-screen Watch Alarm swipe UI across both compact (40mm) and large (47mm) circular displays.'
-time: 2026-12-05T04:35:06.000000000-08:00
