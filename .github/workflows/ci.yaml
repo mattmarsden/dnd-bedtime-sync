@@ -23,6 +23,14 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
       - name: Install Changie
         uses: miniscruff/changie-action@v3
         with:
