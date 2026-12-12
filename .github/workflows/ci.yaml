@@ -50,10 +50,10 @@ jobs:
           ./scripts/extract-release-notes.sh "$VERSION_NAME" > /dev/null
 
       - name: Run unit tests
-        run: ./gradlew --no-daemon :common:test :mobile:testDebugUnitTest
+        run: ./gradlew --no-daemon :common:test :mobile:testDebugUnitTest --stacktrace
 
       - name: Assemble debug APKs
-        run: ./gradlew --no-daemon :mobile:assembleDebug :wear:assembleDebug
+        run: ./gradlew --no-daemon :mobile:assembleDebug :wear:assembleDebug --stacktrace
 
       - name: Upload debug APKs
         uses: actions/upload-artifact@v6
