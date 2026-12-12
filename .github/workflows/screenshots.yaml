@@ -32,6 +32,14 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -49,11 +57,15 @@ jobs:
 
       - name: Record golden screenshots (baseline update or initial run)
         if: ${{ inputs.update_baselines == true || steps.baselines.outputs.exists == 'false' }}
-        run: ./gradlew :mobile:recordRoborazziDebug :wear:recordRoborazziDebug --stacktrace
+        run: |
+          ./gradlew --no-daemon :mobile:recordRoborazziDebug --stacktrace
+          ./gradlew --no-daemon :wear:recordRoborazziDebug --stacktrace
 
       - name: Verify screenshots against golden baselines
         if: ${{ inputs.update_baselines != true && steps.baselines.outputs.exists == 'true' }}
-        run: ./gradlew :mobile:verifyRoborazziDebug :wear:verifyRoborazziDebug --stacktrace
+        run: |
+          ./gradlew --no-daemon :mobile:verifyRoborazziDebug --stacktrace
+          ./gradlew --no-daemon :wear:verifyRoborazziDebug --stacktrace
 
       - name: Commit updated baselines (manual workflow_dispatch only)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.update_baselines == true }}

@@ -21,6 +21,9 @@ def releaseStorePassword = providers.environmentVariable('ANDROID_SIGNING_STORE_
 def releaseKeyPassword = providers.environmentVariable('ANDROID_SIGNING_KEY_PASSWORD').orNull
 def hasReleaseSigning = [releaseKeystorePath, releaseKeyAlias, releaseStorePassword, releaseKeyPassword]
         .every { it != null && !it.isEmpty() }
+def robolectricRepoUrl = providers.systemProperty('robolectric.dependency.repo.url')
+        .orElse('https://maven-central.storage-download.googleapis.com/maven2')
+        .get()
 
 android {
     signingConfigs {
@@ -83,6 +86,11 @@ android {
         unitTests {
             includeAndroidResources = true
             returnDefaultValues = true
+            all {
+                // Default to Google's Maven Central mirror to avoid HTTP 429 rate limits from
+                // repo1.maven.org on CI runners (same mirror Robolectric 4.18+ falls back to).
+                systemProperty 'robolectric.dependency.repo.url', robolectricRepoUrl
+            }
         }
     }
 }
