@@ -1,0 +1,3 @@
+kind: Technical
+body: Increase Gradle JVM heap to 4 GB (`-Xmx4096m -XX:MaxMetaspaceSize=1024m`) to prevent OOM failures during parallel `:mobile` and `:wear` dexing/packaging, and add `--stacktrace` to CI and release Gradle invocations.
+time: 2026-12-12T02:33:00Z

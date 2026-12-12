@@ -51,7 +51,7 @@ jobs:
         run: ./scripts/extract-release-notes.sh "${{ steps.version.outputs.name }}" > release_notes.md
 
       - name: Run unit tests
-        run: ./gradlew --no-daemon :common:test
+        run: ./gradlew --no-daemon :common:test --stacktrace
 
       - name: Prepare release signing keystore
         id: signing
@@ -80,7 +80,7 @@ jobs:
           ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
           ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
           ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PWD }}
-        run: ./gradlew --no-daemon :mobile:assembleRelease :wear:assembleRelease
+        run: ./gradlew --no-daemon :mobile:assembleRelease :wear:assembleRelease --stacktrace
 
       - name: Clean up signing keystore
         if: always()
